@@ -193,8 +193,12 @@ Later; the landing page is session 7 (28 Oct).
   hour after"). Cards, filter queries, backfill and later rules unchanged on the real snapshot.
   `rules.js threadPlace` (`later`, `out`), `insights.js priorities` (`hidden`, `colleaguesOut`), `app.js
   quietRead`; tested. Checked live on a demo copy.
+- ✅ 10 Nov, v0.0.30 "Review that reviews": inbox now → after with the rack's bar, then a row per column
+  (label, inbox now → after, what Apply does to its mail, its filter pill); only the rest as a list, the
+  promise in one line; the *Label by label* table gone. `insights.js review`, tested; checked live on the
+  demo and the real snapshot, desktop and phone.
 
-Latest build v0.0.29 (`package.json`).
+Latest build v0.0.30 (`package.json`).
 
 ## Item briefs
 

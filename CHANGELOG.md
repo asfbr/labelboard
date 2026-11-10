@@ -5,6 +5,15 @@ the same tag holds its `dist/`. v0.0.1 to v0.0.8 went out labelled v0.1 to v0.8.
 
 ## Unreleased
 
+## v0.0.30 · 10 Nov 2026
+- **Review changes** shows what happens instead of listing it: your inbox now and after Apply in big
+  numbers over the same bar as the header, then one row per column with its label, its inbox count now →
+  after, what Apply does to that mail (gets its label, leaves the inbox, is marked read…) and its filters
+  (click to see them). Rows Apply changes come first. Only what no row shows stays as a list (hand-overs,
+  label colours and merges, archiving later), and what Labelboard never touches is one line. The
+  *Label by label* table is gone: a column's name opens it on the board, the Gmail tab has every filter
+  and label.
+
 ## v0.0.29 · 28 Oct 2026
 - The board catches up on its own: open it (or come back to its tab) with a read over an hour old and it
   reads what changed while you look at the last one. The header says *Reading what changed…*; Review and

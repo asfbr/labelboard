@@ -49,6 +49,21 @@ test('shift: inbox now → cards → after Apply, every layer adds up, and only 
   assert.deepEqual(I.shift(snap, b, mixed, {}).layers[2].map((x) => x.id), ['col:keep', 'col:tools']); // no label first, as in Gmail now
 });
 
+test('review: a row per column, adding up to what Apply changes; filters by column, old labels in a row of their own', () => {
+  const snap = { threads: [T({ from: 'noreply@tool.io', labels: ['INBOX', '_Tools'] }), T({ from: 'noreply@tool.io' }), T({ from: 'news@letters.com' }), T({ from: 'x@gone.com', labels: ['CATEGORY_UPDATES'] })] };
+  const b = R.buildCards(snap, config, []), st = R.stats(snap, b, config);
+  const byLabel = { _Tools: { want: 1, create: 1, remove: 0, skipped: 0 }, _Gone: { want: 0, create: 0, remove: 2, skipped: 0 } };
+  const rows = I.review(snap, b, config, st, byLabel), of = (id) => rows.find((r) => (r.bucket ? r.bucket.id : '') === id);
+  assert.equal(rows.reduce((n, r) => n + r.now, 0), st.before.inbox);
+  assert.equal(rows.reduce((n, r) => n + r.after, 0), st.after.inbox);
+  assert.equal(rows.reduce((n, r) => n + r.change, 0), st.apply.threads);
+  assert.deepEqual([of('tools').now, of('tools').after, of('tools').add, of('tools').leave], [2, 0, 1, 2]);
+  assert.equal(of('tools').filters.create, 1);
+  assert.equal(of('').bucket, null); assert.equal(of('').filters.remove, 2); assert.equal(of('').now, 0);
+  assert.deepEqual(rows.map((r) => r.bucket && r.bucket.id), config.buckets.map((x) => x.id).filter((id) => of(id)).concat([null])); // board order, old labels last
+  assert.ok(!I.review(snap, b, config, st, null).some((r) => r.filters)); // filters not read
+});
+
 test('shift: when Apply changes nothing the two bars match, two column labels and no label included', () => {
   const snap = { threads: [T({ from: 'ana@acme.com', labels: ['INBOX', '_Calendar', '_Clients'] }), T({ from: 'bob@other.com' })] };
   const b = R.buildCards(snap, config, []), at = (t) => b.threadCards[t.id][0];

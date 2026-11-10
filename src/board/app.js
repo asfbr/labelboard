@@ -1107,88 +1107,89 @@
     if (hk.blocked.length) out.push('<span class="lb-block">' + plural(hk.blocked.length, 'label') + ' of yours stay' + many(hk.blocked.length, 's', '') + ' where ' + many(hk.blocked.length, 'it is', 'they are') + ': a filter of yours adds ' + many(hk.blocked.length, 'it', 'them') + ' and Labelboard can\'t take it over.</span>');
     return { lines: out, moves: hk.moves.length, handed: hk.handover.length };
   }
-  // Review in plain words: what Apply changes and what it leaves alone. Filter numbers come from the same
-  // LabelboardSync.filterActions the server runs, against your filters as read on load.
+  // Review: the inbox now → after (the rack's bar), a row per column (insights.js review), then only what no row shows,
+  // and the promise in one line. Filter numbers come from the same LabelboardSync.filterActions the server runs.
   function changesHtml(plan, st) {
-    var g = S.gmail, li = function (s) { return s ? '<li>' + s + '</li>' : ''; }, add = {}, leave = {}, off = {}, read = {};
-    plan.backfill.forEach(function (e) {
-      e.threadIds.forEach(function (t) { if (S.byId[t].labels.indexOf(e.label) < 0) add[t] = 1; if (e.archive) leave[t] = 1; });
-      (e.unread || []).forEach(function (t) { read[t] = 1; });
-    });
-    (plan.unlabel || []).forEach(function (e) { e.threadIds.forEach(function (t) { off[t] = 1; }); });
-    var nAdd = Object.keys(add).length, nLeave = Object.keys(leave).length, nRead = Object.keys(read).length, nOff = Object.keys(off).length, done = st.apply.sorted;
+    var g = S.gmail, li = function (s) { return s ? '<li>' + s + '</li>' : ''; };
     var arch = function (r) { return r.kind !== 'people'; }, later = (plan.later || []).filter(arch), laterWas = g.later ? g.later.rules.filter(arch).length : 0;
     var who = (plan.later || []).filter(function (r) { return !arch(r); });
     var moved = function (list, keep) { return JSON.stringify(list) !== JSON.stringify(g.later ? g.later.rules.filter(keep) : []); };
     var laterNew = moved(later, arch), whoNew = moved(who, function (r) { return !arch(r); });
-    var filters = plural(plan.filters.length, 'filter') + ' for new mail';
-    if (g.filters) {
-      var fa = LabelboardSync.filterStatus(plan.filters, g.filters, g.gone, plan.adopt, plan.release, plan.restore).actions;
-      var kept = plan.filters.length - fa.create.length - fa.skipped.length;
-      filters += ': ' + [fa.create.length && fmt(fa.create.length) + ' new', kept && fmt(kept) + ' already in Gmail', fa.remove.length && fmt(fa.remove.length) + ' of Labelboard\'s removed']
-        .filter(Boolean).join(', ') + (fa.skipped.length ? '. ' + plural(fa.skipped.length, 'filter') + ' you deleted in Gmail stay' + (fa.skipped.length === 1 ? 's' : '') + ' out' : '');
-    }
+    var fa = g.filters ? LabelboardSync.filterStatus(plan.filters, g.filters, g.gone, plan.adopt, plan.release, plan.restore).actions : null;
     var newLabels = g.labels ? plan.labels.filter(function (l) { return g.labels.indexOf(l.name) < 0; }).length : null;
     var yours = (g.filters || []).filter(function (f) { return !f.owned && plan.adopt.indexOf(f.id) < 0; }).length, house = houseLines();
-    return '<p class="rv-lead">Apply makes the Gmail filters, so new mail sorts itself from then on, and labels the mail in your inbox now.</p>' +
-      '<h3 class="rv-h">What changes</h3><ul class="rv-list">' +
-      li(plural(plan.labels.length, 'label') + (newLabels != null ? ' (' + fmt(newLabels) + ' new, the rest already in Gmail)' : '') + '.') +
-      li(h(filters) + '.') +
+    var busy = function (r) { return r.change || r.later || r.filters && (r.filters.create || r.filters.remove); }; // rows Apply changes first, in board order
+    var rows = window.LabelboardInsights.review(S.snapshot, S.built, S.config, st, S.fs && S.fs.status ? S.fs.status.byLabel : null);
+    var makes = [fa ? fa.create.length && plural(fa.create.length, 'filter') + ' made' : plural(plan.filters.length, 'filter'), fa && fa.remove.length && plural(fa.remove.length, 'old filter') + ' removed',
+      newLabels && plural(newLabels, 'label') + ' created'].filter(Boolean);
+    var also = li(fa && fa.skipped.length ? plural(fa.skipped.length, 'filter') + ' of Labelboard\'s you deleted or edited in Gmail stay' + (fa.skipped.length === 1 ? 's' : '') + ' out until you restore ' + (fa.skipped.length === 1 ? 'it' : 'them') + '.' : '') +
       li(plan.adopt.length ? plural(plan.adopt.length, 'filter') + ' of yours handed over to Labelboard.' : '') +
       li(plan.release.length ? plural(plan.release.length, 'filter') + ' handed back to you.' : '') +
-      li('Your inbox: ' + (nAdd || nLeave || nRead ? [nAdd && plural(nAdd, 'thread') + ' get labels', nLeave && fmt(nLeave) + (nAdd ? '' : ' threads') + ' leave the inbox', nRead && fmt(nRead) + (nAdd || nLeave ? '' : ' threads') + ' are marked read'].filter(Boolean).join(', ') : 'no thread needs a label') +
-        '. It goes from <b>' + fmt(st.before.inbox) + '</b> to <b>' + fmt(st.after.inbox) + '</b>.') +
       li(laterNew ? (later.length ? 'Mail leaves the inbox later for ' + plural(later.length, 'column or card', 'columns and cards') + ': Labelboard checks your inbox every hour and archives what is due (' + h(later.map(function (r) { return r.title; }).slice(0, 4).join(', ') + (later.length > 4 ? '…' : '')) + ').' : 'Archiving later stops' + (laterWas ? ' for the ' + plural(laterWas, 'card') + ' that had it' : '') + '.') : '') +
       li(whoNew ? (who.length ? 'New mail with ' + who.map(function (r) { return (r.side === 'only' ? 'only your colleagues on it' : 'a colleague and someone outside on it') + ' gets ' + h(r.labels[0]); }).join('; with ') +
         ' within the hour: Gmail filters can\'t tell who else is on a thread, so Labelboard checks every hour.' : 'Labelboard stops labelling colleague mail every hour.') : '') +
-      li(nOff ? plural(nOff, 'thread') + ' lose a label Labelboard gave them before (' + h(plan.unlabel.map(function (e) { return e.label; }).join(', ')) + '): their card moved.' : '') +
-      house.lines.map(li).join('') + (house.lines.length ? '<li><button type="button" class="linkish" id="rv-labels">See every label on the Gmail tab</button></li>' : '') +
-      '</ul><h3 class="rv-h">What doesn\'t change</h3><ul class="rv-list">' +
-      li(done ? plural(done, 'inbox thread') + ' already ' + (done === 1 ? 'has its' : 'have their') + ' labels in Gmail: Apply leaves ' + (done === 1 ? 'it' : 'them') + ' as ' + (done === 1 ? 'it is' : 'they are') + '.' : '') +
-      li('Mail outside your inbox (archived, sent) keeps the labels it has' + (house.moves ? ', apart from the labels that move above' : '') + '. Re-sorting only touches the inbox threads in this read.') +
-      li(g.filters ? (yours ? 'Your own ' + plural(yours, 'filter') : 'Filters you make later') + ': Labelboard never edits or deletes them' + (house.handed ? ', unless one goes with a label you handed over' : '') + '.' : 'Filters you made yourself: never edited or deleted.') +
-      li('Labels you made yourself stay as they are' + (house.handed ? ', apart from the ones you handed over above' : '') + '. Merge or hand one over on the Gmail tab.') +
-      li('No mail is deleted or sent, and Labelboard never opens message bodies.') + '</ul>';
+      house.lines.map(li).join('');
+    var upToDate = S.fs && S.fs.pending === 0 && !st.apply.threads, same = st.before.inbox === st.after.inbox; // as the Review button counts
+    var lead = !upToDate ? 'threads in your inbox, now and once you apply. ' + (makes.length ? makes.join(', ') + ': ' : '') + 'new mail sorts itself from then on.'
+      : 'threads in your inbox. Gmail already has everything on the board.';
+    var safe = [g.filters ? (yours ? 'your own ' + plural(yours, 'filter') : 'filters you make yourself') : 'filters you made yourself', 'labels you made' + (house.handed ? ' (except the ones you handed over)' : ''),
+      'mail outside your inbox' + (house.moves ? ' (except the labels that move above)' : '')];
+    return '<div class="rv-top"><p class="hm-big"><b>' + fmt(st.before.inbox) + '</b>' + (same ? '' : '<span>to</span><b class="acc">' + fmt(st.after.inbox) + '</b>') + '</p><p class="rv-lead">' + h(lead) + '</p></div>' +
+      '<div class="rack-bar rv-bar" role="img" aria-label="' + h(fmt(st.before.inbox) + ' inbox threads now, ' + fmt(st.after.inbox) + ' after you apply') + '">' + rackBar() + '</div>' +
+      '<div class="rv-cols" role="table" aria-label="What Apply does, column by column"><div class="rv-row rv-head" role="row"><span role="columnheader">Column</span><span role="columnheader" title="Inbox threads now, and still in the inbox once you apply">Inbox now → after</span>' +
+      '<span role="columnheader">Its mail in your inbox</span><span role="columnheader">New mail</span></div>' + rows.filter(busy).concat(rows.filter(function (r) { return !busy(r); })).map(function (r) { return reviewRow(r, plan); }).join('') + '</div>' +
+      (also ? '<h3 class="rv-h">Also on Apply</h3><ul class="rv-list">' + also + '</ul>' : '') +
+      '<p class="note rv-safe"><b>Never touched:</b> ' + h(safe.join(', ')) + '. No mail is deleted or sent, and Labelboard never opens message bodies. ' +
+      '<button type="button" class="linkish" data-goto-rv="gmail">Every filter and label is on the Gmail tab</button></p>';
   }
-  // A filter's actions in words, and a label's (all its filters): "Label and skip inbox", "Label; some filters also star".
+  // One column in Review: name and label, inbox now → after, what Apply does to its mail, and its filters (a pill that opens them).
+  function reviewRow(r, plan) {
+    // Gmail runs every filter a thread matches: mail in a column with no label, or one that keeps mail, can still get a label or leave by another of its cards
+    var b = r.bucket, one = function (n, a, z) { return n ? fmt(n) + ' ' + (n === 1 ? a : z) : ''; }, keeps = b && !b.archive && !b.later;
+    var does = [b && !b.label ? one(r.add, 'gets a label from another card', 'get a label from another card') : one(r.add, 'gets its label', 'get their labels'),
+      keeps ? one(r.leave, 'leaves the inbox (one of its cards skips it)', 'leave the inbox (one of their cards skips it)') : one(r.leave, 'leaves the inbox', 'leave the inbox'),
+      one(r.later, 'leaves within the hour', 'leave within the hour'), one(r.read, 'is marked read', 'are marked read'), one(r.off, 'loses an old label', 'lose an old label')].filter(Boolean);
+    var quiet = !does.length, text = !quiet ? does.join(', ') : !b ? 'No mail in your inbox has these labels' : !b.label ? (b.id === 'unsorted' ? 'No rule yet: stays as it is' : 'Stays as it is')
+      : r.sorted ? 'Already sorted in Gmail' : 'Nothing to change';
+    var does2 = b ? actionText(plan.filters.filter(function (f) { return f.bucket === b.id; }).map(filterWords)) : '';
+    var s = r.filters, fs = b ? colFsHtml(b) : s ? '<button type="button" class="fs fs-pill fs-' + LabelboardSync.filterState(s) + '" data-ours="" title="' + h(FS_TIP[LabelboardSync.filterState(s)] + ' Click to see the filters.') + '">' + FUNNEL + h(fsText(s)) + '</button>' : '';
+    return '<div class="rv-row' + (quiet && !(s && (s.create || s.remove)) ? ' quiet' : '') + '" role="row" style="--band:' + (bandOf(b) || 'var(--hatch)') + '">' +
+      '<span class="rv-who" role="cell">' + (b ? '<button type="button" class="linkish rv-name" data-col-rv="' + h(b.id) + '" title="Show this column on the board">' + h(b.name) + '</button>' + labelChip(b) : '<b class="rv-name">Labels no column uses</b>') + '</span>' +
+      '<span class="rv-n" role="cell">' + (r.now ? '<b>' + fmt(r.now) + '</b>' + (r.after !== r.now ? ' → <b class="acc">' + fmt(r.after) + '</b>' : '') : '–') + '</span>' +
+      '<span class="rv-do" role="cell">' + h(text) + (b && b.id === 'unsorted' && r.now ? ' <button type="button" class="linkish" data-triage-rv>Sort them one by one</button>' : '') + '</span>' +
+      '<span class="rv-f" role="cell">' + fs + (does2 ? '<small>' + h(does2) + '</small>' : '') + '</span></div>';
+  }
+  // A filter's actions in words, and a column's (all its filters): "Label and skip inbox", "Label; some filters also star". '' for label only.
   function filterWords(f) {
     return [f.archive && 'skip inbox', f.read && 'mark read', f.star && 'star', f.important === 'always' && 'mark important', f.important === 'never' && 'never important', f.trash && 'delete'].filter(Boolean);
   }
   function actionText(lists) {
     var n = {}; lists.forEach(function (l) { l.forEach(function (w) { n[w] = (n[w] || 0) + 1; }); });
     var every = Object.keys(n).filter(function (w) { return n[w] === lists.length; }), some = Object.keys(n).filter(function (w) { return n[w] < lists.length; });
-    return 'Label' + (every.length ? ' and ' + every.join(', ') : some.length ? '' : ' only') + (some.length ? '; some filters ' + some.join(', ') : '');
+    return every.length || some.length ? 'Label' + (every.length ? ' and ' + every.join(', ') : '') + (some.length ? '; some filters also ' + some.join(', ') : '') : '';
   }
   function openReview() {
-    var plan = applyPlan(), st = S.st, age = R.readAge(S.snapshot.generatedAt, Date.now());
-    var byLabel = {}, has = {}; // has: inbox threads with the label in Gmail now
-    S.snapshot.threads.forEach(function (t) { if (inInbox(t)) t.labels.forEach(function (l) { has[l] = (has[l] || 0) + 1; }); });
-    plan.filters.forEach(function (f) { var x = byLabel[f.label] = byLabel[f.label] || { filters: 0, bucket: f.bucket, does: [] }; x.filters++; x.does.push(filterWords(f)); });
-    var bf = {}; plan.backfill.forEach(function (x) { bf[x.label] = { threadIds: (bf[x.label] ? bf[x.label].threadIds : []).concat(x.threadIds) }; });
-    var firstQuery = {}; plan.filters.forEach(function (f) { if (!firstQuery[f.label]) firstQuery[f.label] = f.query; });
-    var rows = plan.labels.map(function (l) {
-      // a label with no filter (an AI-found deal, old mail only) still names its column by prefix
-      var info = byLabel[l.name] || {}, b = bucket(info.bucket) || S.config.buckets.filter(function (x) { return x.label && (l.name === x.label || l.name.indexOf(x.label + '/') === 0); })[0];
-      if (!b) return '';
-      var sub = l.name.indexOf(b.label + '/') === 0 ? l.name.slice(b.label.length + 1) : null;
-      var n = bf[l.name] ? bf[l.name].threadIds.filter(function (id) { return S.byId[id].labels.indexOf(l.name) < 0; }).length : 0;
-      return '<tr><td>' + labelChip(b, sub) + '</td><td class="n">' + (info.filters || 0) + '</td><td class="n">' + fmt(has[l.name] || 0) + '</td><td class="n">' + fmt(n) + '</td><td>' +
-        actionText(info.does || []) + '</td><td>' + (firstQuery[l.name] ? '<a target="_blank" rel="noopener" href="' + gmailSearch('in:inbox ' + firstQuery[l.name]) + '">Open in Gmail</a>' : '') + '</td></tr>';
-    }).join('');
+    var plan = applyPlan(), st = S.st;
+    filterInfo(); // applyPlan may have adopted filters that go with a label merge: the rows read the filters as they now stand
+    var age = R.readAge(S.snapshot.generatedAt, Date.now());
     var applyOk = S.mode === 'apps-script' && !S.record.undo, stale = age.stale && S.snapshot.threads.length; // an undo that stopped finishes first
     $('rv-title').textContent = 'Review changes';
     $('rv-body').innerHTML = recordHtml() +
       (stale ? '<div class="warn"><p><b>Your inbox was read ' + h(age.text) + '.</b> Apply sorts only the threads that read saw: mail that came in since keeps its place (new filters still catch what arrives after Apply).</p>' +
         (API.refresh ? '<button class="btn" type="button" id="rv-reread">Read the inbox again first</button>' : '') + '</div>' : '') +
       changesHtml(plan, st) +
-      '<details class="rv-detail"><summary>Label by label</summary><table class="plan-table"><thead><tr><th>Label</th><th>Filters</th><th title="Inbox threads with this label in Gmail now">Has it</th><th title="Inbox threads Apply gives it to">Gets it</th><th>Action</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></details>' +
       '<div class="plan-actions">' +
       '<button class="btn primary" type="button" id="rv-apply"' + (applyOk ? '' : ' disabled') + '>' + (stale ? 'Apply labels and filters anyway' : 'Apply labels and filters') + '</button>' +
       '<button class="btn" type="button" id="rv-xml">Download filters for Gmail import</button></div>' +
       (applyOk ? '' : S.record.undo ? '<p class="note">Apply waits until the undo above finishes.</p>'
         : '<p class="note">Apply works once Labelboard runs as your Apps Script. Until then, download the filters and import them in Gmail: Settings, Filters and blocked addresses, Import filters.</p>');
     if ($('rv-reread')) $('rv-reread').onclick = function () { closeReview(); refresh().then(openReview); };
-    if ($('rv-labels')) $('rv-labels').onclick = function () { closeReview(); showView('gmail'); };
+    // the details live elsewhere: a column on the board, its filters in the drawer (data-ours bubbles on to the document's handler), the Gmail tab
+    $('rv-body').querySelectorAll('[data-col-rv],[data-goto-rv],[data-triage-rv],[data-ours]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        closeReview(); if (el.dataset.colRv) showColumn(el.dataset.colRv); else if (el.dataset.gotoRv) showView(el.dataset.gotoRv); else if (el.dataset.triageRv != null) TRIAGE.open();
+      });
+    });
     $('rv-xml').onclick = function () {
       var blob = new Blob([R.toGmailXml(plan, S.snapshot.account)], { type: 'application/xml' }), a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = 'labelboard-filters.xml'; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);

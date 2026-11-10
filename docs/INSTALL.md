@@ -92,7 +92,8 @@ there; the local preview (`node dev/serve.mjs`) plus *Download filters for Gmail
    fills the inbox, every thread at once, and what still waits on you. Clicking anything opens its
    card. The board and the Gmail tab also count the last 30 days of archived mail, so what skips your
    inbox shows; the bottom of Priorities has your reply numbers and the switch to stop reading it.
-3. **Review changes** says in plain words what will happen. Nothing touches Gmail until **Apply labels
+3. **Review changes** shows what will happen: your inbox now and after, then each column with what
+   Apply does to its mail and whether its filters are new. Nothing touches Gmail until **Apply labels
    and filters**. Afterwards the button reads *Gmail is up to date* until you change the board again.
 4. Apply creates the labels, then the filters, then labels the threads already in your inbox. If it
    stops (closed tab, quota), run it again: every step is safe to repeat. Changed your mind? The header
