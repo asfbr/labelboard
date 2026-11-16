@@ -60,7 +60,9 @@ Later; the landing page is session 7 (28 Oct).
 | Adopt all, hand back all | Review and Apply | 🔵 Next | S | — | ✔ on the Gmail tab (28 Oct) |
 | Contacts editor and CSV import | Integrations | 🔵 Next | M | — | after 8 |
 | Browser extension or Claude in Chrome | Integrations | ⚪ Later | L | — | ✔ only if the brief and the skill fall short (19 Oct) · Data out |
-| Claude on the board, through a Gmail draft | Integrations | ⚪ Later | M | — | ✔ 1a 2a (28 Oct) · blocked: connector can't write drafts · Data out |
+| Claude on the board, through a Google Sheet | Integrations | ✅ Done 16 Nov | M | — | ✔ a Sheet, not a draft (16 Nov) · Scope (`drive.file`) · Data out |
+| Claude applies, Claude edits settings | Integrations | ⚪ Later | M | — | ❓ only with a yes in the chat first (16 Nov) |
+| Daily Desk reports on the inbox | Integrations | ⚪ Later | S | — | after Claude applies; reads the same Sheet |
 | The Gmail tab (Flow, Filters, Labels as one) | Before and after | ✅ Done 28 Oct | L | 5 | ✔ 28 Oct: filters → bands → labels (2a) |
 | Inbox tab (Overview, All threads as one) | Before and after | ✅ Done 28 Oct | S | — | ✔ 28 Oct: five tabs (1b) |
 | Merge any label of yours into any label | Before and after | ✅ Done 28 Oct | M | — | ✔ 28 Oct: menu with lookalikes, and drag (3a + 3b) |
@@ -198,7 +200,14 @@ Later; the landing page is session 7 (28 Oct).
   promise in one line; the *Label by label* table gone. `insights.js review`, tested; checked live on the
   demo and the real snapshot, desktop and phone.
 
-Latest build v0.0.30 (`package.json`).
+- ✅ 16 Nov, v0.0.31: Review lists the threads behind each column's *now → after*, with what Apply does to each.
+- ✅ 16 Nov: Claude on the board through a Google Sheet (✔ 16 Nov: a Sheet the board makes, not a Gmail draft,
+  which felt like a workaround, nor a Drive file, which Claude's Drive connector can't edit). Opt-in under
+  Settings → Ask an AI; after every load the board places what Claude filled in (`rules.js sheetRows`/
+  `sheetAnswers`, `mergeReview`) and writes the brief again (`Code.js claudeSheet`). One new scope, `drive.file`.
+  The skill's step 0. Why and how: `ARCHITECTURE.md` → Security.
+
+Latest build v0.0.32 (`package.json`).
 
 ## Item briefs
 
@@ -314,24 +323,12 @@ reads and applies (Done, 28 Oct).
   access to mail.google.com, a bigger trust ask than the app itself. Claude in Chrome can't drive the
   deployed board (a cross-origin iframe) and would read Gmail screen by screen. Only if the AI brief
   and the Claude skill (Done, 19 Oct) fall short.
-- **Claude on the board, through a Gmail draft** · ⚪ Later · M · ✔ 1a 2a (28 Oct) · blocked on the
-  connector. Goal: Claude reads the board and places cards without the copy and paste. Nothing outside
-  Google can call the board without a Google Cloud project (Apps Script's execution API needs one, plus an
-  OAuth client and an "API executable" deployment), and Labelboard never needs one (`ARCHITECTURE.md` → Why
-  Apps Script), so no MCP. Picked from mocked options: the board keeps one draft, *Labelboard for Claude*,
-  no recipient. It writes the brief (`rules.js reviewBrief`/`briefText`) above a marker line, Claude
-  writes its answer JSON below it with the Gmail connector, and the board merges it on the next read
-  (`mergeReview`, `by: 'claude'`) and rewrites the brief. Claude only places cards; you apply (2b,
-  Claude applies too, was turned down). Rejected: a Drive file (adds `drive.file` to every install and a
-  second connector).
-  Checked 28 Oct: `drafts.create` accepts `gmail.modify`, which Labelboard has, so no new scope. Blocker:
-  Claude's Gmail connector on a read-only grant can't write drafts ("Insufficient scope" on `create_draft`;
-  it needs compose, drafts or modify). First step: reconnect the connector with write access and rerun
-  create → update → read → delete; if the grant can't be had, ship only the read half (Claude reads the
-  brief from the draft, the answer is still pasted). When building: keep drafts out of the window read and
-  the hourly colleague search (`-in:drafts`, or the draft would be a colleague thread), read the answer from
-  `text/plain` or stripped HTML (the connector may write either), a `claude-draft` file for `dev/serve.mjs`,
-  the README promise ("reads one body: its own draft"), and the skill's step 1.
+- **Claude applies, Claude edits settings** · ⚪ Later · M. Today Claude only places cards through the
+  Sheet and you apply. Next: Claude applies, or changes columns, topics and contacts, each only after a yes
+  in the chat. Needs a channel for settings in the Sheet and a server path that applies without the board.
+- **Daily Desk reports on the inbox** · ⚪ Later · S · after the item above. The Daily Desk's morning run
+  reads the Sheet (and Gmail) and says what changed: labels, how the inbox was reorganised, what waits.
+  The board writes the Sheet only when it loads, so a server-side write after the 6-hourly read comes first.
 - **gmailctl export** · ⚪ Later. Writing the board as gmailctl's config would reach its users; low
   cost, low demand. Only if asked.
 - **Languages** · ⚪ Later. Strings are inline. A strings table has to come first.
@@ -423,5 +420,7 @@ On the real account, before touching that area.
   pause. Back on the list only if it feels slow.
 - ✖ An unsubscribe link on newsletter cards (28 Oct): reads one more header per message, which moves the
   metadata promise in the README.
+- ✖ Claude through a Gmail draft (28 Oct, dropped 16 Nov): it worked once the connector could write drafts, but a
+  draft as a data channel felt like a workaround (in Drafts, on the phone, HTML to strip). The Sheet replaced it.
 - ✖ Undo taking labels off mail the new filters caught since (17 Oct): it can't be told from a label
   you added by hand. That mail comes back to the inbox with its label instead.

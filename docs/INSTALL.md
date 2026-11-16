@@ -53,7 +53,7 @@ the web app*, access *Only myself*.
 3. *"Google hasn't verified this app"*: expected. The app is the script you just uploaded and you are
    its developer; Google only verifies apps published to other people. Click **Advanced → Go to
    Labelboard (unsafe)**.
-4. Google lists what it may do. Labelboard asks for exactly four permissions (Google's wording on
+4. Google lists what it may do. Labelboard asks for exactly five permissions (Google's wording on
    that screen is broader than what the script does):
    - Your mail (`gmail.modify`): read the inbox (sender, recipients, subject, labels, dates, a short
      snippet, whether a message has an attachment; the same for the last 30 days of archived and sent
@@ -65,8 +65,11 @@ the web app*, access *Only myself*.
      check, only while a column or card leaves the inbox later, or you switched on Settings → *Runs on
      its own* (read what changed every 6 hours, and maybe apply). It is removed when none is.
    - Your email address: to tell your mail from mail sent to you.
+   - Only the Drive files it makes (`drive.file`, Google words it as seeing, editing, creating and
+     deleting only the specific Google Drive files you use with this app): the one Sheet for Claude, made
+     only if you switch it on in Settings → *Ask an AI*. It can't see any other file in your Drive.
 
-   This is the second consent screen. If Google shows the permissions as checkboxes, **tick all four**
+   This is the second consent screen. If Google shows the permissions as checkboxes, **tick all five**
    (or *Select all*). With one left out, the board stops at its first read with a permission error; to
    fix it, remove Labelboard at <https://myaccount.google.com/permissions> and open the address again.
    An update that needs a new permission asks once more.

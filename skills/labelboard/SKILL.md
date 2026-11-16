@@ -1,18 +1,33 @@
 ---
 name: labelboard
-description: Place cards on a Labelboard board (a drag-and-drop board that becomes Gmail labels and filters) and read each inbox thread with Claude through the Gmail connector. Use when the person asks to sort, review or place their Labelboard cards, do an "AI read" of their inbox, or hands you a labelboard-ai-brief.md.
+description: Place cards on a Labelboard board (a drag-and-drop board that becomes Gmail labels and filters) and read each inbox thread with Claude through the Gmail connector. Use when the person asks to sort, review or place their Labelboard cards, do an "AI read" of their inbox, mentions the "Labelboard for Claude" Sheet, or hands you a labelboard-ai-brief.md.
 ---
 
 # Labelboard with Claude
 
-Labelboard runs in the person's own Google account. You never change their Gmail: you write a file,
-they import it, and they decide on the board. Cards they placed are never overwritten (the import
+Labelboard runs in the person's own Google account. You never change their Gmail: you write answers,
+the board places them, and they decide and apply. Cards they placed are never overwritten (the board
 enforces it). What you read (senders, subjects, snippets) reaches Claude; say so if they ask.
 
-Needs: Gmail connected in Claude for anything past the brief. For step 2, a checkout of the
-Labelboard repo and Node 20 (no install). Data lives in `~/.labelboard/`, never in the repo.
+Needs: Google Sheets connected in Claude for step 0, Gmail for anything past the brief. For step 2, a
+checkout of the Labelboard repo and Node 20 (no install). Data lives in `~/.labelboard/`, never in the repo.
 
-## 1. Place cards (start here)
+## 0. Through the Sheet (when it is on)
+With *Settings → Ask an AI → Make the Sheet* on, the board keeps a Google Sheet, **Labelboard for Claude**.
+1. Find it with the Drive connector: `search_files` with `title = 'Labelboard for Claude' and owner = 'me'`,
+   and keep the one whose Cards header has `Claude: column`. Never create, copy or replace it: Labelboard
+   can only open the Sheet it made.
+2. Read *Read me*, *Columns* and *Cards* (`get_values`). A Cards row is one card: senders, subjects,
+   newest line, thread ids, then four answer cells, `Claude: card key`, `Claude: column`,
+   `Claude: sub-label`, `Claude: why`. Find their letters from the header row, don't assume them.
+3. Decide as in step 1 below (agents too, over 60 cards), then write only the answer cells with
+   `update_values`, row by row or one range over many rows: the row's card key copied from its first cell,
+   then the column (a name from the Columns tab, never an id), sub-label, why. The board skips an answer
+   whose key isn't its row's (rows move when the board rewrites the Sheet), so read the rows just before
+   you write. Leave a row blank when unsure; touch no other cell; add no rows.
+4. Tell them how many you placed: the board places them after its next read (opening it is enough).
+
+## 1. Place cards by file (no Sheet)
 1. Get the brief: on the board, *Settings → Ask an AI → Download the brief* (`labelboard-ai-brief.md`).
    On a local preview instead: `node dev/review.mjs list [dataDir]`.
 2. Decide what senders, subjects and the newest line make clear. For an unclear card, open one or two

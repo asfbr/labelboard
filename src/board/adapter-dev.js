@@ -10,6 +10,12 @@ window.LabelboardAPI = {
   counts: function () {
     return fetch('/api/counts').then(function (r) { if (!r.ok) throw new Error(r.statusText); return r.json(); });
   },
+  // The Sheet for Claude as claude-sheet.json in the data folder: edit its Claude cells there to play Claude.
+  claudeSheet: function (rows) {
+    return fetch('/api/claude-sheet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rows) })
+      .then(function (r) { if (!r.ok) throw new Error(r.statusText); return r.json(); });
+  },
+  claudeSheetOff: function () { return fetch('/api/claude-sheet-off', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(function () { return true; }); },
   // Undo on the data folder's files (record.json), in one go: the server's plan, without Gmail.
   undo: function (kind, keep, onProgress) {
     if (onProgress) onProgress({ done: 0, total: 1, text: kind === 'all' ? 'Removing what Labelboard made…' : 'Undoing the Apply…' });

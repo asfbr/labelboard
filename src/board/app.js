@@ -16,10 +16,11 @@
       var first = opening();
       S.snapshot = st.snapshot; S.config = keep === true ? S.config : st.config; S.seeds = st.seeds || []; S.mode = st.mode; S.gmail = st.gmail || {}; S.recent = st.recent || null;
       S.record = st.record || { applies: [] }; S.canUndo = !!(API.undo && st.record); // the preview undoes only with a record.json
-      S.config.cards = S.config.cards || {};
+      S.config.cards = S.config.cards || {}; S.claudeUrl = st.claudeSheet || null;
       visit(); applyUi(); rebuild(); render();
       if (opening()) { clearTimeout(slow); $('shell').classList.remove('is-loading'); $('progress').hidden = true; }
       if (first) quietRead();
+      claudeSync();
     }).catch(function (e) {
       if (!opening()) return oops(e, 'The board could not load. Nothing in Gmail changed. Reload the page to try again.', 9000);
       if (!said(e)) console.error(e);
@@ -47,6 +48,26 @@
       return load(S.edits !== edits).then(function () { if (r && r.kept && r.fetched) toast('Caught up: ' + plural(r.fetched, 'thread') + ' new or changed since the last read.', 5000); });
     }).catch(function (e) { if (said(e)) toast('The board shows the last read. ' + said(e), 8000); else console.error(e); }) // the header stays red: Read mail again is there
       .then(function () { S.reading = false; renderMeta(); });
+  }
+  // The Sheet for Claude (config.claude.sheet, Settings → Ask an AI), after every load: Claude's answers in it land as its
+  // placements (mergeReview: never over a card you placed), then the Sheet gets the board as it now stands. One at a time;
+  // a load meanwhile runs it once more after. Never during a read: its load would replace the settings this merges into.
+  function claudeSync() {
+    if (!API.claudeSheet || !(S.config.claude || {}).sheet || !S.snapshot.threads.length || S.reading || !$('progress').hidden) return Promise.resolve();
+    if (S.syncing) { S.syncAgain = true; return Promise.resolve(); }
+    S.syncing = true; S.syncAgain = false;
+    var write = function () { return API.claudeSheet(R.sheetRows(R.reviewBrief(S.mail, S.built, S.config, false))); };
+    return write().then(function (r) {
+      S.claudeUrl = r.url;
+      var a = R.sheetAnswers(r.values, S.config), m = R.mergeReview(S.config, a, S.built), n = m.n;
+      if (!n.placed && !n.columns && !a.moved) return;
+      toast((n.placed ? 'Claude placed ' + plural(n.placed, 'card') + ' from the Sheet' : 'Nothing placed from the Sheet') + (n.yours ? '; ' + plural(n.yours, 'card') + ' you placed stayed' : '') +
+        (n.columns ? '; ' + plural(n.columns, 'answer') + ' named a column the board doesn\'t have' : '') + (a.moved ? '; ' + plural(a.moved, 'answer') + ' sat on a row that moved: ask Claude again' : '') + '.', 8000);
+      if (!n.placed) return;
+      S.config = m.config; rebuild(); render(); S.edits = (S.edits || 0) + 1; clearTimeout(saveTimer); // saved now, not in 500 ms: the Sheet's cells are already empty
+      return API.saveConfig(S.config).then(write); // then the Sheet shows Claude's placements as placed
+    }).catch(function (e) { oops(e, 'The Sheet for Claude wasn\'t updated. ' + (said(e) || 'The board is fine; it tries again after the next read.')); })
+      .then(function () { S.syncing = false; if (S.syncAgain) claudeSync(); });
   }
   function reading() { if (S.reading) toast('Labelboard is reading what changed. Try again in a few seconds.'); return !!S.reading; }
   document.addEventListener('visibilitychange', function () { if (!document.hidden && S.snapshot && !opening()) quietRead(); });
@@ -1155,10 +1176,23 @@
     var s = r.filters, fs = b ? colFsHtml(b) : s ? '<button type="button" class="fs fs-pill fs-' + LabelboardSync.filterState(s) + '" data-ours="" title="' + h(FS_TIP[LabelboardSync.filterState(s)] + ' Click to see the filters.') + '">' + FUNNEL + h(fsText(s)) + '</button>' : '';
     return '<div class="rv-row' + (quiet && !(s && (s.create || s.remove)) ? ' quiet' : '') + '" role="row" style="--band:' + (bandOf(b) || 'var(--hatch)') + '">' +
       '<span class="rv-who" role="cell">' + (b ? '<button type="button" class="linkish rv-name" data-col-rv="' + h(b.id) + '" title="Show this column on the board">' + h(b.name) + '</button>' + labelChip(b) : '<b class="rv-name">Labels no column uses</b>') + '</span>' +
-      '<span class="rv-n" role="cell">' + (r.now ? '<b>' + fmt(r.now) + '</b>' + (r.after !== r.now ? ' → <b class="acc">' + fmt(r.after) + '</b>' : '') : '–') + '</span>' +
+      '<span class="rv-n" role="cell">' + (r.ids.length ? '<button type="button" class="rv-peek" aria-expanded="false" title="See the threads that change">' : '') +
+        (r.now ? '<b>' + fmt(r.now) + '</b>' + (r.after !== r.now ? ' → <b class="acc">' + fmt(r.after) + '</b>' : '') : '–') + (r.ids.length ? '<svg aria-hidden="true" viewBox="0 0 10 10" width="10" height="10"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>' : '') + '</span>' +
       '<span class="rv-do" role="cell">' + h(text) + (b && b.id === 'unsorted' && r.now ? ' <button type="button" class="linkish" data-triage-rv>Sort them one by one</button>' : '') + '</span>' +
-      '<span class="rv-f" role="cell">' + fs + (does2 ? '<small>' + h(does2) + '</small>' : '') + '</span></div>';
+      '<span class="rv-f" role="cell">' + fs + (does2 ? '<small>' + h(does2) + '</small>' : '') + '</span>' + (r.ids.length ? rvThreads(r.ids) : '') + '</div>';
   }
+  // The threads behind a Review row, folded until its number is clicked: subject, sender, what Apply (or the hourly run) does.
+  function rvThreads(ids) {
+    var by = S.st.apply.byThread, max = 12, rank = function (id) { var ch = by[id]; return !ch ? 1 : ch.leaves || ch.off.length ? 0 : 2; }; // leaving and losing first
+    ids = ids.slice().sort(function (a, z) { return rank(a) - rank(z); }); // stable: newest first within each
+    return '<ul class="rv-threads" hidden>' + ids.slice(0, max).map(function (id) {
+      var t = S.byId[id] || {}, ch = by[id], what = ch ? [ch.add.length && 'gets ' + ch.add.map(nameChip).join(' '), ch.leaves && 'leaves the inbox', ch.read && 'marked read',
+        ch.off.length && 'loses ' + ch.off.map(nameChip).join(' ')].filter(Boolean).join(', ') : 'leaves within the hour';
+      return '<li><a href="' + h(threadUrl(id)) + '" target="_blank" rel="noopener"><span class="rv-t-subj">' + h(t.subject || '(no subject)') + '</span><span class="rv-t-from">' + h(t.fromName || t.from || '') + '</span></a>' +
+        '<span class="rv-t-do">' + what + '</span></li>';
+    }).join('') + (ids.length > max ? '<li class="rv-t-more">and ' + fmt(ids.length - max) + ' more</li>' : '') + '</ul>';
+  }
+  function threadUrl(id, archived) { return 'https://mail.google.com/mail/u/?authuser=' + encodeURIComponent(S.snapshot.account) + '#' + (archived ? 'all' : 'inbox') + '/' + id; }
   // A filter's actions in words, and a column's (all its filters): "Label and skip inbox", "Label; some filters also star". '' for label only.
   function filterWords(f) {
     return [f.archive && 'skip inbox', f.read && 'mark read', f.star && 'star', f.important === 'always' && 'mark important', f.important === 'never' && 'never important', f.trash && 'delete'].filter(Boolean);
@@ -1184,6 +1218,9 @@
       (applyOk ? '' : S.record.undo ? '<p class="note">Apply waits until the undo above finishes.</p>'
         : '<p class="note">Apply works once Labelboard runs as your Apps Script. Until then, download the filters and import them in Gmail: Settings, Filters and blocked addresses, Import filters.</p>');
     if ($('rv-reread')) $('rv-reread').onclick = function () { closeReview(); refresh().then(openReview); };
+    $('rv-body').querySelectorAll('.rv-peek').forEach(function (el) {
+      el.onclick = function () { var ul = el.closest('.rv-row').querySelector('.rv-threads'), open = ul.hidden; ul.hidden = !open; el.setAttribute('aria-expanded', String(open)); };
+    });
     // the details live elsewhere: a column on the board, its filters in the drawer (data-ours bubbles on to the document's handler), the Gmail tab
     $('rv-body').querySelectorAll('[data-col-rv],[data-goto-rv],[data-triage-rv],[data-ours]').forEach(function (el) {
       el.addEventListener('click', function () {
@@ -1342,7 +1379,7 @@
   // what settings.js needs from the board
   var SET = window.LabelboardSettings({
     S: S, R: R, API: API, $: $, h: h, fmt: fmt, plural: plural, PALETTE: R.PALETTE, textOn: textOn, bandOf: bandOf, labelChip: labelChip,
-    bucket: bucket, rebuild: rebuild, render: render, renderBoard: renderBoard, renderRack: renderRack, save: save, load: load, toast: toast, said: said,
+    bucket: bucket, rebuild: rebuild, render: render, renderBoard: renderBoard, renderRack: renderRack, save: save, load: load, toast: toast, said: said, claudeSync: claudeSync,
     unsave: function () { clearTimeout(saveTimer); }, ui: ui, applyUi: applyUi, openUndo: openUndo, leavesSelect: leavesSelect, leavesWords: leavesWords,
   });
   var TRIAGE = window.LabelboardTriage({
@@ -1354,7 +1391,7 @@
     openCard: openCard, openFilter: openFilter, openOurs: openOurs, refresh: refresh, moveLine: moveLine, undoMove: undoMove,
     moveCard: function (key, to) { moveCard(key, to, null); renderBoard(); }, windowOff: windowOff, canRead: !!API.refresh,
     trace: trace, showView: showView, colStatus: colStatus, fsText: fsText, labelChip: labelChip, nameChip: nameChip, FUNNEL: FUNNEL, prioOpts: prioOpts,
-    threadUrl: function (id, archived) { return 'https://mail.google.com/mail/u/?authuser=' + encodeURIComponent(S.snapshot.account) + '#' + (archived ? 'all' : 'inbox') + '/' + id; },
+    threadUrl: threadUrl,
   });
   var GMAIL = window.LabelboardGmailView({
     S: S, API: API, $: $, h: h, fmt: fmt, plural: plural, hex: hex, textOn: textOn, bucket: bucket, bandOf: bandOf, labelChip: labelChip, nameChip: nameChip, view: view,

@@ -91,8 +91,20 @@ http.createServer((req, res) => {
     if (req.url === '/api/state') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       const recent = fs.existsSync(path.join(dataDir, 'recent.json')) ? json('recent.json') : null; // the 30-day window's archived threads
-      return res.end(JSON.stringify({ mode: 'preview', snapshot: json('snapshot.json'), config: json('config.json'), seeds: seeds(), gmail: gmail(), recent, record: has('record.json') ? json('record.json') : null }));
+      return res.end(JSON.stringify({ mode: 'preview', snapshot: json('snapshot.json'), config: json('config.json'), seeds: seeds(), gmail: gmail(), recent, record: has('record.json') ? json('record.json') : null,
+        claudeSheet: has('claude-sheet.json') ? 'claude-sheet.json' : null }));
     }
+    // The Sheet for Claude, as Code.js claudeSheet does it: hand back the Cards tab as it was, write the new rows.
+    if (req.url === '/api/claude-sheet' && req.method === 'POST') {
+      let body = '';
+      req.on('data', (c) => { body += c; });
+      req.on('end', () => {
+        try { const rows = JSON.parse(body), values = has('claude-sheet.json') ? json('claude-sheet.json').cards : []; put('claude-sheet.json', rows); res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ url: 'claude-sheet.json', values })); }
+        catch (e) { res.writeHead(500, { 'Content-Type': 'text/plain' }); res.end(String(e && e.message || e)); }
+      });
+      return;
+    }
+    if (req.url === '/api/claude-sheet-off' && req.method === 'POST') { if (has('claude-sheet.json')) fs.unlinkSync(path.join(dataDir, 'claude-sheet.json')); res.writeHead(204); return res.end(); }
     if (req.url === '/api/counts') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify(labelCounts()));

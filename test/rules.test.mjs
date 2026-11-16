@@ -304,6 +304,28 @@ test('the AI brief: cards you didn\'t place, newest first, never your own addres
   assert.ok(!text.includes('me@firm.com') && !text.includes('`unsorted`:'));
 });
 
+test('the Sheet for Claude: a row per card with empty answer cells, answers read back by column name into a review', () => {
+  const snap = { threads: [T({ id: 'a1', from: 'a@one.io', subject: 'Hello' }), T({ id: 'b', from: 'b@two.io' }), T({ id: 'c', from: 'c@three.io' })] };
+  const b = R.buildCards(snap, config, []), key = (id) => b.cards.find((c) => c.threads.includes(id)).key;
+  const rows = R.sheetRows(R.reviewBrief(snap, b, config, false)), head = rows.cards[0], at = (n) => head.indexOf(n);
+  assert.equal(rows.cards.length, 1 + b.cards.filter((c) => c.threads.length).length);
+  const ra = rows.cards.find((r) => r[0] === key('a1'));
+  assert.equal(ra[at('Subjects')], 'Hello');
+  assert.deepEqual([ra[at('Claude: card key')], ra[at('Claude: column')], ra[at('Claude: sub-label')], ra[at('Claude: why')]], ['', '', '', '']);
+  assert.ok(!rows.columns.some((r) => r[0] === 'Unsorted'));
+  const tools = config.buckets.find((x) => x.id === 'tools'), answer = (r, o) => Object.assign(r.slice(), { [at('Claude: card key')]: r[0] }, o);
+  const back = rows.cards.map((r, i) => (i === 0 ? r : r[0] === key('a1') ? answer(r, { [at('Claude: column')]: ' ' + tools.name.toUpperCase() + ' ', [at('Claude: why')]: 'Receipts' })
+    : r[0] === key('b') ? answer(r, { [at('Claude: column')]: 'No such column' })
+    : r[0] === key('c') ? answer(r, { [at('Claude: card key')]: 'another card', [at('Claude: column')]: tools.name }) : r)); // the rows moved under Claude's answer
+  back.push(['', '', '', '', '', '', '', '', '', '', '', '', 'tools']); // a row without a key is skipped
+  const review = R.sheetAnswers(back, config);
+  assert.deepEqual(review.cards, { [key('a1')]: { bucket: 'tools', why: 'Receipts' }, [key('b')]: { bucket: 'No such column' } });
+  assert.equal(review.moved, 1);
+  const m = R.mergeReview(config, review, b);
+  assert.deepEqual([m.n.placed, m.n.columns], [1, 1]);
+  assert.deepEqual(R.sheetAnswers([['something else']], config).cards, {});
+});
+
 test('the filters alone (for the board on every move) are the plan\'s filters, and an unplaced company with no known person writes none', () => {
   const seeds = [{ match: 'domain', value: 'bigsoft.com', bucket: 'mna', name: 'BigSoft', sublabel: 'Buyers', role: 'counterparty' }, { match: 'domain', value: 'acme.com', bucket: 'portfolio', name: 'Acme' }];
   const snap = { threads: [T({ id: 'a', from: 'ceo@acme.com' }), T({ id: 's', from: 'Ana <ana@bigsoft.com>', subject: 'Intro' })] };

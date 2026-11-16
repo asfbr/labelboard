@@ -166,6 +166,15 @@ Unlike gmailctl, filters Labelboard did not create are never deleted.
   It runs as you, hourly: it labels colleague mail (below: The colleague cards), takes inbox threads
   matching a card's or column's own search out of the inbox, and, if you switched it on, reads what
   changed and applies what the rules placed (above: On its own).
+- `drive.file` (Nov 2026) is for the Sheet for Claude only: Labelboard makes it through the Sheets advanced
+  service and keeps its id (`claudeSheet` property), since it can open only files it made. Checked live: the
+  Sheets API takes `drive.file` alone, and a Sheet the app made stays readable after Claude's Sheets connector
+  edits it. Claude must never copy or remake it. The board writes `RAW` (no formulas from mail text); the
+  connector writes as typed (`0012` came back `12`), so Claude names a column, never an id. Its cells hold
+  mail text, so an AI reading it sees attacker-written subjects: the skill only places cards, never applies.
+  Claude repeats the row's card key with its answer, so one written while the board rewrote the rows is skipped,
+  not put on another card; one written in the second between the board's read and rewrite is lost (one call,
+  `claudeSheet`). The board writes the Sheet only when it loads (open, read, Apply), never on the 6-hourly run.
 - The manifest lists its scopes, so the server can't make outside requests (`UrlFetchApp` needs a scope
   it doesn't ask for). The repo holds no script id (`.clasp.json`), build (`dist/`) or mail data.
 - `dev/serve.mjs` listens on 127.0.0.1, refuses a foreign Host header and non-JSON POSTs.

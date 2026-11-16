@@ -210,9 +210,21 @@ window.LabelboardSettings = function (B) {
       (last ? '<p class="note">' + h(last) + '</p>' : '') +
       (S.mode === 'apps-script' ? '' : '<p class="note">This runs only in your Apps Script, not in this preview.</p>');
   }
+  // The Sheet for Claude: on, the board keeps one Google Sheet of the brief after every read and places what Claude fills in (app.js claudeSync).
+  function sheetHtml() {
+    var on = !!(S.config.claude || {}).sheet, can = !!B.API.claudeSheet, url = S.claudeUrl;
+    var link = url && /^https:\/\/docs\.google\.com\//.test(url) ? ' <a href="' + h(url) + '" target="_blank" rel="noopener">Open the Sheet</a>' : url ? ' (' + h(url) + ' in the data folder)' : '';
+    return '<h3 class="rv-h">Claude through a Google Sheet</h3><p class="note">One private Sheet in your Drive, <i>Labelboard for Claude</i>, holds the brief below. ' +
+      'Claude picks a column for each card; each time the board opens or reads mail it places them, never over yours, and writes the Sheet again. You still apply.</p>' +
+      (on ? '<p>On.' + link + ' Then ask Claude: <i>"Place my Labelboard cards."</i></p>' +
+        '<div class="plan-actions"><button class="btn" type="button" data-act="sheet-now">Check the Sheet now</button><button class="btn" type="button" data-act="sheet-off">Turn it off</button></div>'
+        : '<div class="plan-actions"><button class="btn primary" type="button" data-act="sheet-on"' + (can ? '' : ' disabled') + '>Make the Sheet</button></div>' +
+          (can ? '' : '<p class="note">The Sheet needs Labelboard running as your Apps Script.</p>')) +
+      '<h3 class="rv-h">Or by hand</h3>';
+  }
   function aiHtml() {
     var b = aiBrief(), n = b.cards.reduce(function (m, c) { return m + c.threads; }, 0);
-    return '<h3 class="rv-h">1. Download the brief</h3><p class="note">Labelboard never sends your mail anywhere. This makes one file you paste into ' +
+    return sheetHtml() + '<h3 class="rv-h">1. Download the brief</h3><p class="note">Labelboard never sends your mail anywhere. This makes one file you paste into ' +
       'Claude, ChatGPT or any AI you trust. Its answer comes back here and places cards, ringed with the <i>Claude</i> pill until you keep or move them. Cards you placed stay as they are.</p>' +
       (b.cards.length ? '<p>The file holds the <b>' + plural(b.cards.length, 'card') + '</b> you haven\'t placed, covering ' + plural(n, 'thread') + ': for each, up to 3 senders, ' +
         '3 subjects and the first line of its newest email, plus your column names. Not your own addresses, not message bodies.</p>' +
@@ -545,6 +557,15 @@ window.LabelboardSettings = function (B) {
     if (a === 'import') return $('import-file').click();
     if (a === 'export') return exportSettings();
     if (a === 'ai-brief') return downloadBrief();
+    if (a === 'sheet-on' || a === 'sheet-now') {
+      S.config.claude = Object.assign({}, S.config.claude, { sheet: true }); B.save();
+      el.disabled = true; B.toast(a === 'sheet-on' ? 'Making the Sheet in your Drive…' : 'Checking the Sheet…');
+      return B.claudeSync().then(function () { draw(); if (S.claudeUrl) B.toast(a === 'sheet-on' ? 'The Sheet is in your Drive: Labelboard for Claude.' : 'The Sheet has the board as it is now.'); });
+    }
+    if (a === 'sheet-off') {
+      delete (S.config.claude || {}).sheet; B.save();
+      return B.API.claudeSheetOff().then(function () { S.claudeUrl = null; draw(); B.toast('The Sheet is no longer written. It stays in your Drive until you delete it.', 7000); });
+    }
     if (a === 'ai-use') { var txt = $('st-ai-answer').value.trim(); return txt ? importText(txt, 'The answer') : B.toast('Paste the AI\'s answer in the box first.'); }
     if (a === 'claude-clear') { var ks = claudeKeys(); ks.forEach(function (k) { delete S.config.cards[k]; }); return changed(plural(ks.length, 'card') + ' from Claude back to the suggestions'); }
     if (a === 'votes-clear') { var n = Object.keys(S.config.threadVotes || {}).length; delete S.config.threadVotes; return changed('AI read cleared: ' + plural(n, 'thread')); }

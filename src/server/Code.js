@@ -74,8 +74,39 @@ function getState() {
   takeBaked_();
   var config = getBlob_('config', null) || defaultConfig_(me);
   var snapshot = getBlob_('snapshot', null) || { version: 1, account: me, source: 'apps-script', generatedAt: new Date().toISOString(), threads: [] };
-  return JSON.stringify({ mode: 'apps-script', snapshot: snapshot, config: config, seeds: getBlob_('seeds', []), gmail: gmailState_(), recent: getBlob_('recent', null), record: readRecord_() });
+  return JSON.stringify({ mode: 'apps-script', snapshot: snapshot, config: config, seeds: getBlob_('seeds', []), gmail: gmailState_(), recent: getBlob_('recent', null), record: readRecord_(),
+    claudeSheet: PROPS.getProperty('claudeSheetUrl') });
 }
+
+// ---------- the Sheet for Claude (opt-in): Labelboard's brief in a Google Sheet, Claude's answers in three cells per row ----------
+// drive.file reaches only files this app made, so Labelboard makes the Sheet and keeps its id; Claude edits it in place.
+// One call: read the Cards tab (Claude's answers), write the board's new rows with the answer cells empty, return what was read.
+function claudeSheet(rowsJson) {
+  var rows = JSON.parse(rowsJson), lock = LockService.getUserLock();
+  if (!lock.tryLock(20000)) throw plain_('The Sheet for Claude is being written already. Nothing changed.');
+  try {
+    var id = sheetId_(), V = Sheets.Spreadsheets.Values;
+    var got = V.get(id, 'Cards!A1:Z').values || [];
+    V.batchClear({ ranges: ["'Read me'!A:Z", 'Cards!A:Z', 'Columns!A:Z'] }, id);
+    V.batchUpdate({ valueInputOption: 'RAW', data: [{ range: "'Read me'!A1", values: rows.readme }, { range: 'Cards!A1', values: rows.cards }, { range: 'Columns!A1', values: rows.columns }] }, id);
+    return JSON.stringify({ url: PROPS.getProperty('claudeSheetUrl'), values: got });
+  } finally { lock.releaseLock(); }
+}
+// The Sheet's id, made on first use (or again if it was deleted): three tabs, header rows frozen, the column cell a dropdown of the Columns tab.
+function sheetId_() {
+  var id = PROPS.getProperty('claudeSheet');
+  if (id) try { if (!Sheets.Spreadsheets.get(id, { fields: 'spreadsheetId' }).spreadsheetId) id = null; } catch (e) { id = null; }
+  if (id) return id;
+  var tab = function (t, frozen) { return { properties: { title: t, gridProperties: { frozenRowCount: frozen } } }; };
+  var ss = Sheets.Spreadsheets.create({ properties: { title: 'Labelboard for Claude' }, sheets: [tab('Read me', 0), tab('Cards', 1), tab('Columns', 1)] });
+  var cards = ss.sheets[1].properties.sheetId, col = LabelboardRules.sheetRows({ columns: [], cards: [] }).cards[0].indexOf('Claude: column');
+  Sheets.Spreadsheets.batchUpdate({ requests: [{ setDataValidation: { range: { sheetId: cards, startRowIndex: 1, startColumnIndex: col, endColumnIndex: col + 1 },
+    rule: { condition: { type: 'ONE_OF_RANGE', values: [{ userEnteredValue: '=Columns!A2:A' }] }, showCustomUi: true, strict: false } } }] }, ss.spreadsheetId);
+  PROPS.setProperty('claudeSheet', ss.spreadsheetId); PROPS.setProperty('claudeSheetUrl', ss.spreadsheetUrl);
+  return ss.spreadsheetId;
+}
+// Turning it off forgets the Sheet: the board stops writing it. The file stays in your Drive until you delete it.
+function claudeSheetOff() { PROPS.deleteProperty('claudeSheet'); PROPS.deleteProperty('claudeSheetUrl'); return true; }
 // Stops reading the last 30 days: its threads are deleted here, and reads stay on the inbox until it is turned back on.
 function windowOff() {
   delBlob_('recent');

@@ -5,6 +5,17 @@ the same tag holds its `dist/`. v0.0.1 to v0.0.8 went out labelled v0.1 to v0.8.
 
 ## Unreleased
 
+## v0.0.32 · 16 Nov 2026
+- **Claude through a Google Sheet.** *Settings → Ask an AI → Make the Sheet* keeps one private Sheet in your
+  Drive, *Labelboard for Claude*: a row per card you haven't placed. Ask Claude to place your cards; it fills
+  in a column per row and the board places them after its next read, never over a card you placed. Asks for
+  one new permission, the Drive files Labelboard makes itself (it can't see any other file).
+
+## v0.0.31 · 16 Nov 2026
+- **Review changes** shows the threads behind each number: click a column's *inbox now → after* and its
+  threads open under the row, each with what Apply does to it (gets its label, leaves the inbox, is marked
+  read, loses a label). The ones that leave or lose a label come first; a subject opens the thread in Gmail.
+
 ## v0.0.30 · 10 Nov 2026
 - **Review changes** shows what happens instead of listing it: your inbox now and after Apply in big
   numbers over the same bar as the header, then one row per column with its label, its inbox count now →

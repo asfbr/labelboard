@@ -59,7 +59,8 @@ Labelboard opens on Home, and next to the board are three views of the same deci
 - **Metadata only.** It reads who wrote, who was copied, the subject, the labels, the dates, Gmail's
   short snippet and whether there is an attachment. It never opens message bodies. It reads your inbox
   plus the last 30 days of archived and sent mail, so mail your filters keep out of the inbox shows on
-  the board too (off in one click in Priorities).
+  the board too (off in one click in Priorities). In Drive it sees only the one Sheet it makes for
+  Claude, and only if you ask for it.
 - **Nothing happens without Apply, unless you switch it on.** Reading, dragging and every view are
   read-only. Apply creates labels and filters and sorts inbox threads. It never sends mail, and deletes
   only what you set a card to delete, plus labels: its own once nothing uses them, and one of yours only
@@ -143,9 +144,14 @@ senders (gmail.com…) never count as a company, and automated senders never cou
 
 ### Ask an AI (optional)
 
-Labelboard itself never sends your mail anywhere. Two ways to bring an AI in, both ending in a file you
-import, so nothing changes until you look at it on the board:
+Labelboard itself never sends your mail anywhere. Three ways to bring an AI in, none of which changes Gmail
+until you look at the board and apply:
 
+- **Claude through a Google Sheet.** *Settings → Ask an AI → Make the Sheet* keeps one private Sheet in
+  your Drive, *Labelboard for Claude*, holding the brief below, one row per card. Ask Claude (with Google
+  Sheets connected) to place your cards: it fills in a column per row, and the board places those cards
+  after its next read, never over one you placed. Labelboard can open only the files it made, so it
+  never sees the rest of your Drive.
 - **Any AI.** *Settings → Ask an AI → Download the brief* makes one file: the cards you haven't placed,
   with up to 3 senders, 3 subjects and the first line of the newest email each, and your columns. Paste
   it into Claude, ChatGPT or any AI you trust, then paste its answer back in the same place.
@@ -154,7 +160,7 @@ import, so nothing changes until you look at it on the board:
   where a card is unclear, and can read every thread (many small Haiku readers, one Sonnet to
   reconcile) for the AI read below. It never changes Gmail itself.
 
-Either way, what goes into the brief or the read (senders, subjects, snippets) reaches that AI.
+Any way, what goes into the brief, the Sheet or the read (senders, subjects, snippets) reaches that AI.
 
 Under the hood, rules only see addresses and subjects. An AI read of each thread (subject + snippet) lands in the
 settings as `threadVotes: { "<threadId>": { "b": bucket, "t": topic|null, "c": "high"|"medium"|"low", "w": why } }`.

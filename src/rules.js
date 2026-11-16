@@ -506,6 +506,47 @@ var LabelboardRules = (function () {
       '```json', '{ "labelboard": "claude-review", "cards": { "<card key>": { "bucket": "<column id>", "sublabel": "<optional>", "why": "<one sentence>" } } }', '```', '',
       '## Cards (' + brief.cards.length + ', one per line)', '', '```json', cards.join('\n'), '```', ''].join('\n');
   }
+  // ---------- the Sheet for Claude (Code.js claudeSheet): the brief as rows, Claude's three cells read back as a review ----------
+  // Claude picks a column by its name (the Sheets connector turns number-like text into numbers, so no ids to type).
+  // Claude repeats the card key with its answer: the board rewrites the rows on every load, and a row that moved meanwhile is skipped.
+  var SHEET_HEAD = ['Card key', 'Card', 'Column now', 'Placed by', 'Why there', 'Threads', 'In inbox', 'From', 'Subjects', 'Newest line', 'Thread ids', 'Claude: card key', 'Claude: column', 'Claude: sub-label', 'Claude: why'];
+  var SHEET_README = ['Labelboard for Claude', '',
+    'Labelboard sorts this Gmail inbox: each card is a rule (a sender, a domain, a company, a subject rule), each column a Gmail label.',
+    'The Cards tab lists the cards the person has not placed. Put each in the column its mail is about: what the mail is about beats who sent it.',
+    'To answer, fill the four Claude cells of a card\'s row: the card key again (copied from the first cell, so an answer never lands on another card), the column (a name from the Columns tab), a sub-label only for a column that takes one, and why in one plain sentence the person reads on the card.',
+    'Leave a row blank when unsure. Change nothing else: no rows added, moved or deleted, and never a copy of this Sheet (Labelboard can only open the Sheet it made).',
+    'Thread ids are Gmail thread ids, to open with a Gmail connector when a card is unclear.',
+    'Labelboard places the answers the next time it reads mail, then empties the Claude cells. The person applies them to Gmail.'];
+  function sheetRows(brief) {
+    var name = {}; brief.columns.forEach(function (b) { name[b.id] = b.name; });
+    var who = { claude: 'Claude', rule: 'Rule', gmail: 'Gmail', none: '' };
+    return {
+      cards: [SHEET_HEAD].concat(brief.cards.map(function (c) {
+        return [c.key, c.title, name[c.column] || c.column, who[c.who] || '', c.why || '', c.threads, c.inbox, c.from.join(', '), c.subjects.join(' | '), c.newest, c.ids.join(' '), '', '', '', ''];
+      })),
+      columns: [['Column', 'Gmail label', 'About', 'Takes a sub-label']].concat(brief.columns.filter(function (b) { return b.id !== 'unsorted'; }).map(function (b) {
+        return [b.name, b.label || '', b.about || '', b.subLabels ? 'yes' : ''];
+      })),
+      readme: SHEET_README.map(function (l) { return [l]; }),
+    };
+  }
+  // The Cards tab as read back (header row first) → a review mergeReview takes, and `moved`: answers whose card key isn't
+  // the row's. A column is found by name, then by id; one it can't find passes through, so mergeReview counts it.
+  function sheetAnswers(values, config) {
+    var head = (values && values[0]) || [], col = function (n) { return head.indexOf(n); }, k = col('Card key'), ck = col('Claude: card key'), c = col('Claude: column'), s = col('Claude: sub-label'), w = col('Claude: why');
+    var byName = {}, out = { labelboard: 'claude-review', cards: {}, moved: 0 }, cell = function (r, i) { return i < 0 || r[i] == null ? '' : String(r[i]).trim(); };
+    (config.buckets || []).forEach(function (b) { byName[String(b.name).trim().toLowerCase()] = b.id; });
+    if (k < 0 || c < 0 || ck < 0) return out;
+    values.slice(1).forEach(function (r) {
+      var key = cell(r, k), want = cell(r, c);
+      if (!key || !want) return;
+      if (cell(r, ck) !== key) return out.moved++;
+      var a = { bucket: byName[want.toLowerCase()] || want }, sub = cell(r, s), why = cell(r, w);
+      if (sub) a.sublabel = sub; if (why) a.why = why;
+      out.cards[key] = a;
+    });
+    return out;
+  }
   function hasBucket(config, id) {
     for (var i = 0, l = config.buckets || []; i < l.length; i++) if (l[i].id === id) return true;
     return false;
@@ -896,7 +937,7 @@ var LabelboardRules = (function () {
   }
   // A short fingerprint of the settings an Apply sent: view picks (ui) and one-shot hand-backs and restores left out.
   function settingsKey(config) {
-    var s = JSON.stringify(config, function (k, v) { return this === config && (k === 'ui' || k === 'release' || k === 'restoreFilters') ? undefined : v; }), x = 5381;
+    var s = JSON.stringify(config, function (k, v) { return this === config && (k === 'ui' || k === 'release' || k === 'restoreFilters' || k === 'claude') ? undefined : v; }), x = 5381;
     for (var i = 0; i < s.length; i++) x = (x * 33 + s.charCodeAt(i)) >>> 0;
     return x.toString(36) + '.' + s.length;
   }
@@ -1231,7 +1272,7 @@ var LabelboardRules = (function () {
     whoIsOn: whoIsOn, peopleRules: peopleRules, peopleChange: peopleChange, peopleChanges: peopleChanges,
     leavesOf: leavesOf, setLeaves: setLeaves, cardLeaves: cardLeaves, setCardLeaves: setCardLeaves, laterKey: laterKey,
     mailOf: mailOf, trimBackfill: trimBackfill, settingsKey: settingsKey, autoPlan: autoPlan,
-    placement: placement, mergeReview: mergeReview, reviewBrief: reviewBrief, briefText: briefText, orphans: orphans, remapBuckets: remapBuckets, remapSeeds: remapSeeds, threadMove: threadMove, threadPlace: threadPlace, threadChange: threadChange, placeCtx: placeCtx, isMachine: isMachine, stats: stats, buildPlan: buildPlan, planFilters: planFilters, noFilterWhy: noFilterWhy, diffFilters: diffFilters, toGmailXml: toGmailXml,
+    placement: placement, mergeReview: mergeReview, reviewBrief: reviewBrief, briefText: briefText, sheetRows: sheetRows, sheetAnswers: sheetAnswers, orphans: orphans, remapBuckets: remapBuckets, remapSeeds: remapSeeds, threadMove: threadMove, threadPlace: threadPlace, threadChange: threadChange, placeCtx: placeCtx, isMachine: isMachine, stats: stats, buildPlan: buildPlan, planFilters: planFilters, noFilterWhy: noFilterWhy, diffFilters: diffFilters, toGmailXml: toGmailXml,
   };
 })();
 if (typeof module !== 'undefined') module.exports = LabelboardRules;

@@ -459,12 +459,14 @@ var LabelboardInsights = (function (R) {
   // ---------- Review: what Apply does, column by column ----------
   // st: R.stats (apply.byThread: what Apply changes per inbox thread). byLabel: LabelboardSync.filterStatus's (null: filters
   // not read). A row per column with inbox mail or filters, in board order, then labels no column uses (bucket null).
-  // now/after: its inbox threads now and staying after Apply; add/leave/read/off/later: threads Apply (or the hourly run) changes.
+  // now/after: its inbox threads now and staying after Apply; add/leave/read/off/later: threads Apply (or the hourly run) changes;
+  // ids: those threads, newest first (Review lists them under the row).
   function review(snapshot, built, config, st, byLabel) {
     var rows = {}, out = [], by = st.apply.byThread;
-    var row = function (id) { return rows[id] = rows[id] || { now: 0, after: 0, change: 0, add: 0, leave: 0, read: 0, off: 0, later: 0, sorted: 0, filters: null }; };
-    places(snapshot, built, config).forEach(function (p) {
+    var row = function (id) { return rows[id] = rows[id] || { now: 0, after: 0, change: 0, add: 0, leave: 0, read: 0, off: 0, later: 0, sorted: 0, filters: null, ids: [] }; };
+    places(snapshot, built, config).slice().sort(function (a, z) { return String(z.t.date).localeCompare(String(a.t.date)); }).forEach(function (p) {
       var r = row(p.bucket), ch = by[p.t.id]; r.now++; if (!p.out) r.after++; if (p.later) r.later++;
+      if (ch || p.later) r.ids.push(p.t.id);
       if (!ch) { if (p.labelled) r.sorted++; return; }
       r.change++; if (ch.add.length) r.add++; if (ch.leaves) r.leave++; if (ch.read) r.read++; if (ch.off.length) r.off++;
     });

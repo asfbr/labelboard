@@ -27,6 +27,9 @@ window.LabelboardAPI = (function () {
       return step(null);
     },
     windowOff: function () { return call('windowOff'); },
+    // the Sheet for Claude: writes rules.js sheetRows, returns { url, values } (the Cards tab as it was, Claude's answers in it)
+    claudeSheet: function (rows) { return call('claudeSheet', JSON.stringify(rows)).then(JSON.parse); },
+    claudeSheetOff: function () { return call('claudeSheetOff'); },
     // { label name: {threads, messages} } for your labels, for the Gmail tab
     counts: function () { return call('labelCounts').then(JSON.parse); },
     apply: function (plan, onProgress) {
