@@ -587,7 +587,7 @@
     var on = (g.later && g.later.rules || []).map(function (r) { return r.id; });
     (S.fs ? S.fs.later : []).forEach(function (r) {
       if (r.kind !== 'people') return;
-      var who = { me: r.me, firmDomains: r.firm }, match = function (t) { return R.whoIsOn(t, who) === r.side; };
+      var match = function (t) { return R.peopleFits(r, t); };
       r.labels.forEach(function (l, i) { list.push({ id: r.id + (i ? '#' + i : ''), query: r.side + ':' + r.firm.concat(r.me).join(','), label: l, live: on.indexOf(r.id) >= 0, ours: true, match: match }); });
     });
     var key = list.map(function (f) { return [f.query, f.label, f.live, f.at].join('|'); }).join('\n') + '\n' + S.config.buckets.map(function (b) { return b.label; }).join('|');

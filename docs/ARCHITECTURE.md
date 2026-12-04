@@ -234,7 +234,8 @@ Unlike gmailctl, filters Labelboard did not create are never deleted.
 - Neither makes a Gmail filter (`noFilterWhy` 'hourly'). Placed in a labelled column, each becomes a rule
   in the `timed` blob (`peopleRules`, `kind: 'people'`), so trigger, Review diff and undo work as for
   archiving later. Apply labels the inbox as usual (`threadPlace` gives a rule's label to every thread it
-  fits, as Gmail does for filters); `runLater` then calls `runPeople_` first: threads with mail since the
+  fits, as Gmail does for filters). "Fits" means "no other match" (`peopleFits`, Dec 2026): a thread carrying
+  another column's label (or sub-label) isn't a colleague card's, at Apply and hourly. `runLater` then calls `runPeople_` first: threads with mail since the
   last run (`peopleAt`, an hour's margin) from one of you, plus those carrying a rule's label, are read
   with `threads.get` and changed per `peopleChanges`. New mail gets its label within the hour.
 - A rule takes off only its `solo` labels (no Gmail filter of the plan gives them), only Labelboard's

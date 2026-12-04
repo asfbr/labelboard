@@ -14,6 +14,11 @@ inside an item is marked ✔ or ❓ with a date, never left in prose. When an it
 
 ## Open decisions
 
+- ✔ **4 Dec 2026: Labelboard is mainly the owner's own tool now.** Labels that depend on *what a thread is about*
+  (Portfolio vs VC relationships vs a colleagues column) can't be Gmail filters: a filter only sees addresses. Next
+  session builds a Claude artifact for those, living beside the Apps Script app (brief: *Daily triage
+  artifact* below).
+
 - ❓ **One-link install**: which Google account owns the shared template (a dedicated one, not a
   personal mailbox). Parked with going public, so no rush.
 
@@ -61,6 +66,7 @@ Later; the landing page is session 7 (28 Oct).
 | Contacts editor and CSV import | Integrations | 🔵 Next | M | — | after 8 |
 | Browser extension or Claude in Chrome | Integrations | ⚪ Later | L | — | ✔ only if the brief and the skill fall short (19 Oct) · Data out |
 | Claude on the board, through a Google Sheet | Integrations | ✅ Done 16 Nov | M | — | ✔ a Sheet, not a draft (16 Nov) · Scope (`drive.file`) · Data out |
+| Daily triage artifact | Integrations | 🟢 Now | M | next | ✔ 4 Dec: meaning-based labels by Claude, beside the app · Data out |
 | Claude applies, Claude edits settings | Integrations | ⚪ Later | M | — | ❓ only with a yes in the chat first (16 Nov) |
 | Daily Desk reports on the inbox | Integrations | ⚪ Later | S | — | after Claude applies; reads the same Sheet |
 | The Gmail tab (Flow, Filters, Labels as one) | Before and after | ✅ Done 28 Oct | L | 5 | ✔ 28 Oct: filters → bands → labels (2a) |
@@ -207,7 +213,7 @@ Later; the landing page is session 7 (28 Oct).
   `sheetAnswers`, `mergeReview`) and writes the brief again (`Code.js claudeSheet`). One new scope, `drive.file`.
   The skill's step 0. Why and how: `ARCHITECTURE.md` → Security.
 
-Latest build v0.0.32 (`package.json`).
+Latest build v0.0.34 (`package.json`).
 
 ## Item briefs
 
@@ -323,6 +329,17 @@ reads and applies (Done, 28 Oct).
   access to mail.google.com, a bigger trust ask than the app itself. Claude in Chrome can't drive the
   deployed board (a cross-origin iframe) and would read Gmail screen by screen. Only if the AI brief
   and the Claude skill (Done, 19 Oct) fall short.
+- **Daily triage artifact** · 🟢 Now · M · next session. A claude.ai artifact opened once a day:
+  it reads the day's threads through the Gmail connector (artifact `mcp` capability), asks Claude (`sample`)
+  for one label per thread with a one-line why, shows them, takes corrections, applies with `label_thread`.
+  Only the meaning-based columns (Portfolio, Dealflow, M&A, Other deals, VC relationships, the colleagues column);
+  sender-based ones stay Gmail filters made by the Apps Script app. Label meanings and past corrections live
+  in the *Labelboard for Claude* Sheet, so the app, the artifact and a scheduled run all read the same place.
+  Claude only adds labels from the fixed set, never archives or deletes (subjects are attacker-written).
+  Check first, with a tiny page: can the artifact call Gmail `label_thread`, and what does `sample` cost per
+  day (about 40 threads, compact rows)? Unknown: whether scheduled cloud runs get these connectors.
+  Also owed: old colleague-card labels on archived threads that carry another column's label (about 900 left,
+  4 Dec). Do it server-side (a one-off sweep in `runPeople_`), not through Gmail's screens.
 - **Claude applies, Claude edits settings** · ⚪ Later · M. Today Claude only places cards through the
   Sheet and you apply. Next: Claude applies, or changes columns, topics and contacts, each only after a yes
   in the chat. Needs a channel for settings in the Sheet and a server path that applies without the board.

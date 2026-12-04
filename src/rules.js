@@ -694,9 +694,9 @@ var LabelboardRules = (function () {
     // then every Gmail filter that matches it, as Gmail runs them all: a secondary card only through its filter
     ctx.matches(t).forEach(function (hit, i) { var g = ctx.groups[i]; if (hit) give(buckets[g.bucket], g.label, g); });
     // and every colleague card's hourly rule it fits, as that run would label it
-    var who = ctx.people.length ? whoIsOn(t, config) : '';
+    var seen = labels.concat(t.labels || []);
     ctx.people.forEach(function (r) {
-      if (r.side !== who) return;
+      if (!peopleFits(r, t, seen)) return;
       give(buckets[r.bucket], r.labels[0], r.extra && whenMatches(r.when, t) ? r.extra : r.base);
       if (r.labels[1]) give(buckets[r.bucket], r.labels[1]);
     });
@@ -827,14 +827,23 @@ var LabelboardRules = (function () {
       if (!b || !b.label) return null;
       var d = cardDoes(c, config, b), labels = [b.label].concat(p.sublabel ? [labelName(b, p.sublabel)] : []);
       return { id: 'who:' + c.key, kind: 'people', side: c.side, title: c.title, bucket: b.id, labels: labels, base: d.base, extra: d.extra, when: d.when,
-        firm: (config.firmDomains || []).slice(), me: (config.me || []).map(addr), solo: labels.filter(function (l) { return !gives[l]; }) };
+        firm: (config.firmDomains || []).slice(), me: (config.me || []).map(addr), solo: labels.filter(function (l) { return !gives[l]; }),
+        others: (config.buckets || []).filter(function (x) { return x.label && x.id !== b.id; }).map(function (x) { return x.label; }) };
     }).filter(Boolean);
+  }
+  // A colleague card means "no other match": a thread already carrying another column's label (or its sub-label) isn't its.
+  // Rules saved before `others` existed fit as before.
+  // seen: the labels to test (default the thread's own; Apply adds what it gives).
+  function peopleFits(r, t, seen) {
+    if (whoIsOn(t, { me: r.me, firmDomains: r.firm }) !== r.side) return false;
+    seen = seen || t.labels;
+    return !(r.others || []).some(function (l) { return seen.some(function (x) { return x === l || x.indexOf(l + '/') === 0; }); });
   }
   // What the hourly run does to one thread for one rule: labels and the card's actions when it fits and lacks a label
   // (labelled before, its actions ran then), its solo labels off when it no longer fits. owned: labels Labelboard may take
   // off (made by it, not handed over). → { add, remove } by label name ('INBOX', 'UNREAD', 'STARRED', 'IMPORTANT'), or null.
   function peopleChange(r, t, owned) {
-    if (whoIsOn(t, { me: r.me, firmDomains: r.firm }) !== r.side) {
+    if (!peopleFits(r, t)) {
       var off = r.solo.filter(function (l) { return t.labels.indexOf(l) >= 0 && owned.indexOf(l) >= 0; });
       return off.length ? { add: [], remove: off } : null;
     }
@@ -851,7 +860,7 @@ var LabelboardRules = (function () {
   function peopleChanges(rules, t, owned) {
     var add = [], remove = [], keep = [], put = function (list, l) { if (list.indexOf(l) < 0) list.push(l); };
     rules.forEach(function (r) {
-      if (whoIsOn(t, { me: r.me, firmDomains: r.firm }) === r.side) r.labels.forEach(function (l) { put(keep, l); });
+      if (peopleFits(r, t)) r.labels.forEach(function (l) { put(keep, l); });
       var ch = peopleChange(r, t, owned); if (ch) { ch.add.forEach(function (l) { put(add, l); }); ch.remove.forEach(function (l) { put(remove, l); }); }
     });
     remove = remove.filter(function (l) { return keep.indexOf(l) < 0; });
@@ -978,6 +987,7 @@ var LabelboardRules = (function () {
       var wq = when ? whenQuery(when, config.me) : '', gk = name + actsSig(acts, b) + (wq ? '?' + wq : '') + (own ? '#' + own.key : '');
       if (!groups[gk]) {
         groups[gk] = { label: name, bucket: b.id, color: b.color, archive: !!(acts && acts.archive), skipAutomated: skipsAutomated(b), terms: [], must: own ? own.must : null, cards: [] };
+        var skip = asideOf(b, team); if (skip.length) groups[gk].skipTo = skip;
         if (acts) ['read', 'star', 'important', 'trash'].forEach(function (k) { if (acts[k]) groups[gk][k] = acts[k]; });
         if (when) { groups[gk].when = when; groups[gk].whenQuery = wq; }
         seen[gk] = Object.create(null);
@@ -988,7 +998,8 @@ var LabelboardRules = (function () {
       });
       groups[gk].cards.push(c.key);
     }
-    allCards(built, config).forEach(function (c) {
+    var cards = allCards(built, config), team = teamAddresses(cards, config, buckets);
+    cards.forEach(function (c) {
       var p = placement(c, config), b = buckets[p.bucket], terms = ruleTerms(c, p, b);
       if (!terms.length) return;
       var own = c.must && c.must.length ? c : null, d = cardDoes(c, config, b);
@@ -1083,8 +1094,25 @@ var LabelboardRules = (function () {
   var EXCLUDE_AUTOMATED = '-from:(' + AUTOMATED_TOKENS.map(quoteIfNeeded).join(' OR ') + ')';
   // Terms in a fixed order, not card order: cards sort by size, and Apply itself changes sizes (mail leaves the
   // inbox), so a query in card order would read as changed after every Apply and be made again.
+  // Team addresses (alias cards) by the labelled column they're placed in: { bucket id: [address] }.
+  function teamAddresses(cards, config, buckets) {
+    var out = {};
+    cards.forEach(function (c) {
+      if (c.kind !== 'alias') return;
+      var b = buckets[placement(c, config).bucket];
+      if (b && b.label) (out[b.id] = out[b.id] || []).push(c.terms[0].value);
+    });
+    return out;
+  }
+  // An aside column (no team address, sub-labels or automated mail of its own, e.g. VC relationships) is for mail no
+  // other column claims: its filters skip mail sent to another column's team address (a portfolio thread copying a fund).
+  function asideOf(b, team) {
+    if (b.subLabels || b.automated || b.archive || (team[b.id] || []).length) return [];
+    return Object.keys(team).filter(function (id) { return id !== b.id; }).reduce(function (a, id) { return a.concat(team[id]); }, []).sort();
+  }
   function groupQueries(g) {
-    var must = (g.must && g.must.length ? ' (' + g.must.map(termQuery).join(' OR ') + ')' : '') + (g.whenQuery ? ' ' + g.whenQuery : '');
+    var must = (g.must && g.must.length ? ' (' + g.must.map(termQuery).join(' OR ') + ')' : '') + (g.whenQuery ? ' ' + g.whenQuery : '')
+      + (g.skipTo ? ' -to:(' + g.skipTo.join(' OR ') + ')' : '');
     var terms = g.terms.map(function (t) { return [termQuery(t), t]; })
       .sort(function (a, z) { return a[0] < z[0] ? -1 : a[0] > z[0] ? 1 : 0; }).map(function (x) { return x[1]; });
     return chunkQueries(terms, must ? 500 : 800).map(function (q) {
@@ -1102,6 +1130,7 @@ var LabelboardRules = (function () {
       var v = threadView(t), hits = termHits(terms, v), musts = termHits(must, v), auto = null;
       return groups.map(function (g, i) {
         if (!hits[i] || (g.must && g.must.length && !musts[i]) || (g.when && !whenMatches(g.when, t))) return false;
+        if (g.skipTo && g.skipTo.some(function (a) { return anyAddr(t.to, a) || anyAddr(t.cc, a); })) return false;
         return !(g.skipAutomated && (auto === null ? auto = isAutomated(t.from) : auto));
       });
     };
@@ -1269,7 +1298,7 @@ var LabelboardRules = (function () {
     termMatches: termMatches, termQuery: termQuery, chunkQueries: chunkQueries,
     buildCards: buildCards, suggest: suggest, bucketForLabel: bucketForLabel,
     cardDoes: cardDoes, colActs: colActs, whenOf: whenOf, whenMatches: whenMatches, whenQuery: whenQuery, laterOf: laterOf, laterRules: laterRules, actionHint: actionHint,
-    whoIsOn: whoIsOn, peopleRules: peopleRules, peopleChange: peopleChange, peopleChanges: peopleChanges,
+    whoIsOn: whoIsOn, peopleRules: peopleRules, peopleFits: peopleFits, peopleChange: peopleChange, peopleChanges: peopleChanges,
     leavesOf: leavesOf, setLeaves: setLeaves, cardLeaves: cardLeaves, setCardLeaves: setCardLeaves, laterKey: laterKey,
     mailOf: mailOf, trimBackfill: trimBackfill, settingsKey: settingsKey, autoPlan: autoPlan,
     placement: placement, mergeReview: mergeReview, reviewBrief: reviewBrief, briefText: briefText, sheetRows: sheetRows, sheetAnswers: sheetAnswers, orphans: orphans, remapBuckets: remapBuckets, remapSeeds: remapSeeds, threadMove: threadMove, threadPlace: threadPlace, threadChange: threadChange, placeCtx: placeCtx, isMachine: isMachine, stats: stats, buildPlan: buildPlan, planFilters: planFilters, noFilterWhy: noFilterWhy, diffFilters: diffFilters, toGmailXml: toGmailXml,

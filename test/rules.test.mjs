@@ -613,9 +613,9 @@ test('colleague mail splits into two cards by who is on it, and neither makes a 
   assert.ok(!plan.filters.some((f) => /firm\.com/.test(f.query)), 'Gmail search can\'t say "nobody else"');
   assert.ok(plan.labels.some((l) => l.name === 'Team only'));
   assert.equal(R.noFilterWhy(b.cards.find((c) => c.key === 'firm:colleagues'), cfg), 'hourly');
-  // inbox now: the only-colleagues threads get it, the Acme one too (it is a rule, like a filter); the one with a lawyer loses it
+  // inbox now: the only-colleagues thread gets it, not the Acme one (another column's label: "no other match"); the one with a lawyer loses it
   const got = plan.backfill.filter((e) => e.label === 'Team only').flatMap((e) => e.threadIds).sort();
-  assert.deepEqual(got, ['acme', 'in']);
+  assert.deepEqual(got, ['in']);
   assert.deepEqual(plan.unlabel, [{ label: 'Team only', threadIds: ['out'] }]);
   const rule = plan.later.find((r) => r.kind === 'people');
   assert.deepEqual([rule.id, rule.side, rule.labels, rule.solo, rule.firm, rule.me], ['who:firm:colleagues', 'only', ['Team only'], ['Team only'], ['firm.com'], ['me@firm.com']]);
@@ -630,6 +630,9 @@ test('the hourly run: labels what fits, takes its own label off what no longer d
   const joined = t({ cc: ['x@lex.io'], labels: ['INBOX', 'Team only'] });
   assert.deepEqual(R.peopleChange(rule, joined, ['Team only']), { add: [], remove: ['Team only'] });
   assert.equal(R.peopleChange(rule, joined, []), null, 'a label you handed over is never taken off');
+  // another column's label (or its sub-label) on it: not a colleague card's thread, its label comes off
+  assert.equal(R.peopleChange(rule, t({ labels: ['INBOX', '_Portfolio/Acme'] }), ['Team only']), null);
+  assert.deepEqual(R.peopleChange(rule, t({ labels: ['_Portfolio', 'Team only'] }), ['Team only']), { add: [], remove: ['Team only'] });
   // another card's Gmail filter also gives the label: the hourly run only adds it
   const cfg = firmCfg({ 'firm:colleagues': { bucket: 'team' }, 'entity:portfolio:Acme': { bucket: 'team' } }, cols);
   const shared = R.peopleRules(R.buildCards(snap, config, acmeSeed), cfg, null)[0];
@@ -675,4 +678,19 @@ test('an idea for a card: mostly through a group address and never answered → 
   byId.h1 = { ...byId.h1, msgs: [[1, 0], [2, 1]] }; // you answered one
   assert.equal(R.actionHint(c, byId, config), null);
   assert.equal(R.actionHint(c, Object.fromEntries(ts.map((t) => [t.id, t])), { ...config, cards: { [c.key]: { act: { read: true } } } }), null);
+});
+
+test('an aside column (VC relationships) skips mail sent to another column\'s team address', () => {
+  const seeds = [{ match: 'domain', value: 'northfund.vc', bucket: 'funds', name: 'NorthFund' }];
+  const snap = { threads: [
+    T({ id: 'catch', from: 'partner@northfund.vc', subject: 'Catch up' }),
+    T({ id: 'board', from: 'ceo@zeta.io', cc: ['partner@northfund.vc', 'deals@firm.com'], subject: 'Board pack' }),
+    T({ id: 'team', from: 'ana@firm.com', to: ['deals@firm.com'], subject: 'Pipeline' })] };
+  const cfg = { ...config, cards: { 'entity:funds:NorthFund': { bucket: 'funds' }, 'alias:deals@firm.com': { bucket: 'portfolio' } } };
+  const b = R.buildCards(snap, cfg, seeds), plan = R.buildPlan(snap, b, cfg, seeds);
+  const vc = plan.filters.filter((f) => f.bucket === 'funds');
+  assert.ok(vc.length && vc.every((f) => / -to:\(deals@firm\.com\)/.test(f.query)), vc.map((f) => f.query).join('\n'));
+  assert.ok(plan.filters.filter((f) => f.bucket === 'portfolio').every((f) => !/-to:\(/.test(f.query)), 'a column with its own team address is unchanged');
+  const got = plan.backfill.filter((e) => e.label === '_Funds').flatMap((e) => e.threadIds);
+  assert.deepEqual(got, ['catch']);
 });

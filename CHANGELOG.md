@@ -5,6 +5,16 @@ the same tag holds its `dist/`. v0.0.1 to v0.0.8 went out labelled v0.1 to v0.8.
 
 ## Unreleased
 
+## v0.0.34 · 4 Dec 2026
+- **VC relationships stays off portfolio threads.** A column with no team address, sub-labels or automated mail
+  of its own (VC relationships, Personal) now skips mail sent to another column's team address, so a fund
+  copied on a portfolio board thread no longer labels it.
+
+## v0.0.33 · 4 Dec 2026
+- **Colleague cards mean "no other match", hourly too.** A thread that already has another column's label
+  (a portfolio company, a deal, dealflow) no longer also gets the colleague card's label, and the hourly run
+  takes it off such threads. Before, every thread a colleague wrote to someone outside got it.
+
 ## v0.0.32 · 16 Nov 2026
 - **Claude through a Google Sheet.** *Settings → Ask an AI → Make the Sheet* keeps one private Sheet in your
   Drive, *Labelboard for Claude*: a row per card you haven't placed. Ask Claude to place your cards; it fills
