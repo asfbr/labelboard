@@ -336,8 +336,11 @@ reads and applies (Done, 28 Oct).
   sender-based ones stay Gmail filters made by the Apps Script app. Label meanings and past corrections live
   in the *Labelboard for Claude* Sheet, so the app, the artifact and a scheduled run all read the same place.
   Claude only adds labels from the fixed set, never archives or deletes (subjects are attacker-written).
-  Check first, with a tiny page: can the artifact call Gmail `label_thread`, and what does `sample` cost per
-  day (about 40 threads, compact rows)? Unknown: whether scheduled cloud runs get these connectors.
+  ✔ 4 Dec: review, then apply (not apply on open); built in the repo (`src/artifact/triage.html`) and published from
+  it; full app in an artifact ruled out (no filter tools in the Gmail connector, no runs while closed). Built and
+  published 4 Dec. It moves threads between board labels (every inbox thread already had one), so it also takes
+  the old board label off (`unlabel_thread`, column labels only). Live since 4 Dec, with a Claude on/off switch and per-thread answers kept.
+  Unknown: whether scheduled cloud runs get these connectors.
   Also owed: old colleague-card labels on archived threads that carry another column's label (about 900 left,
   4 Dec). Do it server-side (a one-off sweep in `runPeople_`), not through Gmail's screens.
 - **Claude applies, Claude edits settings** · ⚪ Later · M. Today Claude only places cards through the
@@ -370,6 +373,9 @@ contacts, 1,200 AI votes, 12 columns) and the demo (421 threads, 32 cards):
 
 On the real account, before touching that area.
 
+- [x] The daily triage page on claude.ai (4 Dec): 28 threads read with their labels, Claude 7 s for one call,
+  one thread moved (a second board label off, the right one kept, still in the inbox, checked in Gmail).
+- [ ] The daily triage page: a correction reaching the Sheet live (offline harness only so far).
 - [ ] *Read mail again* on the live board (now reads the last 30 days too), then Flow and a second re-read.
 - [ ] Move a labelled card, Review, Apply: re-sort removing a label was never seen live.
 - [ ] The re-read without Gmail's change log (last read about a week old).

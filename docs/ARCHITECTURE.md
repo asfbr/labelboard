@@ -244,6 +244,43 @@ Unlike gmailctl, filters Labelboard did not create are never deleted.
   card can't delete; archiving later searches its column's label by id (`labelIds`), not a query.
   Machine senders on your own domains (alerts@) count as colleagues: no automated-sender exclusion here.
 
+## Daily triage: a claude.ai artifact beside the app (Dec 2026)
+- Labels that depend on what a thread is about can't be Gmail filters (a filter sees addresses only). A
+  claude.ai artifact (`src/artifact/triage.html`, published as one file; its slug lives in
+  `~/.labelboard/artifact.json`) does them. Filters and the hourly and 6-hourly runs stay in Apps Script:
+  the Gmail connector has no filter tools, and a page runs only while it is open.
+- It moves threads, not only labels them: on 4 Dec every inbox thread of the last two days already had a
+  label (filters and the hourly colleague run), so `has:nouserlabels` found nothing. Default search
+  `in:inbox newer_than:2d`.
+- The page leads with the board's Review shape: each column with its emails today and after the ticked
+  moves, what comes in and goes out (click for the emails), then the moves. Everything shows the
+  board's column names ("Portfolio › Acme"), never Gmail label names; the search box sits folded at the bottom.
+- On open: Gmail `list_labels` and `search_threads`, the *Labelboard for Claude* Sheet (yours, found by
+  title through Drive `search_files`), its Columns tab (label, About, takes a sub-label) and Corrections tab.
+  The search returned no `labelIds` when checked from Claude Code, so each thread's current board labels
+  come from `get_thread` with `METADATA_ONLY` (ids, addresses, labels; no subject or body), two at a time.
+  One `label:"…"` search per label (about 100) blew the connector's per-minute quota ("Total Query Cost") on
+  4 Dec; on a quota error the page now waits 30 s and retries, twice at most.
+- The Sheet is the shared place, so sorting changes without touching the page: *Columns* (the board writes
+  it), *Corrections* (the page writes your fixes), *Rules* (plain-words rules, one per row, written by you or
+  any Claude session through the Sheets connector). Rules and the last 60 corrections ride in every prompt.
+- Claude costs claude.ai usage, so: a *Claude* switch (kept per browser; off = nothing is sent, move by hand),
+  and answers kept per thread with its message count (`lb.ans`, newest 600), so a re-read asks only about new
+  threads or threads with new mail. 4 Dec, live: 28 threads, 8k characters, one call, about 7 s.
+- One `sample` call per 50 threads names the label each thread should carry, from the columns' labels and
+  their existing sub-labels; an answer outside that set, or "", means leave it. If Claude fails, rows show
+  with no proposal and can be picked by hand.
+- Review, then Move: `label_thread` with the pick, then `unlabel_thread` of the thread's other board labels
+  (never the pick's parents, never a label outside the columns, never INBOX). Rows you changed go to the
+  Sheet's Corrections tab (cells starting `= + - @` get a `'`, as Sheets runs them), and the last 60 ride in
+  the next prompt. The board's Sheet write clears only Read me, Cards and Columns, so Corrections survives.
+- A later message from a filter's sender can bring the old label back (filters act on new mail); the hourly
+  colleague run drops its label from a thread that carries another column's label (`peopleFits`).
+- Safety: Gmail tools declared are `list_labels`, `search_threads`, `get_thread`, `label_thread`, `unlabel_thread` (no
+  trash, spam or send); the page only passes label ids from the columns, so a subject that talks to Claude can
+  at worst propose a wrong move you then see. Sender, recipients and subject go to Claude (Data out, as with
+  the Sheet); bodies are never read.
+
 ## Emulation limits (board numbers vs Gmail)
 - Domain match includes subdomains (`acme.com` matches `mail.acme.com`), as Gmail's `from:acme.com` does.
 - Subject phrases compare whole words, ignoring case and punctuation.

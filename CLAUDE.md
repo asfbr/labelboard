@@ -17,6 +17,9 @@ and voice for UI strings: `docs/BRAND.md`. Formerly mailboard (renamed Oct 2026)
 - `src/server/` — Apps Script (`Code.js`, `appsscript.json`): scan, storage, apply. `Sync.js` holds its
   pure parts (quota pacing, read diff, bulk apply, filter ownership/drift, the apply record and undo): Node-tested, and inlined into
   the board too so Review diffs filters with the server's own code.
+- `src/artifact/triage.html` — the daily triage page, a claude.ai artifact (Gmail connector + `sample`):
+  moves threads between the board's labels by meaning, reviewed then applied. Publish it with `publish_files` to the slug in
+  `~/.labelboard/artifact.json`. How it works: `docs/ARCHITECTURE.md` → Daily triage.
 - `presets/` — settings presets (`basic` is the first-run default, inlined by the build as `PRESETS`).
   Anything specific to one person or domain goes in a preset or the user's settings, never in the engine.
 - `skills/labelboard/` — the public Claude skill (brief, AI read with Haiku readers + one Sonnet). Not in
