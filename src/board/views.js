@@ -3,7 +3,7 @@
 window.LabelboardViews = function (ctx) {
   'use strict';
   var S = ctx.S, I = window.LabelboardInsights, R = window.LabelboardRules, $ = ctx.$, h = ctx.h, fmt = ctx.fmt, plural = ctx.plural;
-  var NAMES = { home: 'Home', board: 'Board', gmail: 'Gmail', inbox: 'Inbox', priorities: 'Priorities' };
+  var NAMES = { home: 'Today', board: 'Board', gmail: 'Gmail', inbox: 'Inbox', priorities: 'Priorities' };
   var tips = {}, tipSeq = 0; // tooltip HTML by id, rebuilt on every render
   var colorOf = function (id) { var b = ctx.bucket(id); return ctx.bandOf(b) || (b && b.id !== 'unsorted' ? 'var(--muted)' : 'var(--hatch)'); }; // as the rack
   var nameOf = function (id) { var b = ctx.bucket(id); return b ? b.name : id; };

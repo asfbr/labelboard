@@ -419,6 +419,7 @@ On the real account, before touching that area.
 - [ ] **Today on the real account** (a fake Gmail and the preview only so far): *Done*, *Archive all* and *Undo* reach Gmail and
   survive a reload; answer a thread in Gmail, come back, and it crosses itself off; the ranking and the "asks you
   something" reasons look right for your mail; a *Later* comes back on its day.
+  The first read after the update fetches archived threads where you wrote last once more: it finishes, and *You're waiting for* fills in.
 - [ ] **The morning note**: it arrives unread at the hour you picked, isn't in Sent, its links and *Open Today* work, the next one
   replaces it, and it never shows on the board or on Today.
 - [ ] Priorities on the real account: a hidden thread stays hidden after a reload and on the other machine,

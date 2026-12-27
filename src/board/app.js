@@ -453,12 +453,11 @@
     place(key, bucketId);
     if (el) {
       el.style.setProperty('--band', bandOf(b) || 'var(--hatch)');
-      el.classList.add('mine'); el.classList.remove('by-claude');
-      el.querySelector('.card-why').innerHTML = whoChip('you') + 'Placed here';
-      var sub = el.querySelector('.sub'); if (sub) sub.remove();
+      el.classList.add('mine'); el.classList.remove('by-claude', 'open');
       var empty = el.parentNode.querySelector('.empty'); if (empty) empty.remove();
     }
     placed();
+    if (el) { var tmp = document.createElement('div'); tmp.innerHTML = cardHtml(c, b); el.innerHTML = tmp.firstChild.innerHTML; } // what a card says is cardHtml's alone
     toast(c.title + ' moved to ' + b.name);
   }
   // "stripe.com → Portfolio: Portfolio +14, Unsorted −14, inbox after Apply −14, 1 more filter change". Frozen once worked out.
@@ -806,8 +805,9 @@
   }
   function refreshMarks() {
     document.querySelectorAll('.board .card[data-key]').forEach(function (el) {
-      var c = S.cardByKey[el.dataset.key], m = el.querySelector('.card-fs'); if (!c || !m) return;
-      m.outerHTML = cardMarks(c, c.threads.filter(function (id) { return S.yoursBy[id]; }).length);
+      var c = S.cardByKey[el.dataset.key]; if (!c) return;
+      var marks = cardMarks(c, c.threads.filter(function (id) { return S.yoursBy[id]; }).length);
+      el.querySelectorAll('.card-fs').forEach(function (m) { m.outerHTML = marks; }); // by the count and by the subject: one shows (style.css)
     });
   }
   function cardFsHtml(c, b, query) {

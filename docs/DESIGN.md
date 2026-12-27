@@ -95,7 +95,7 @@ tab's swatches. A sub-label chip uses the column hue's lightest shade, as Gmail 
 - The meta ends with the last Apply ("applied 2 hours ago: 11 filters, 360 threads", dotted underline,
   opens Review), "undone …" after an undo, or a `--danger` "undo stopped". Review leads with that Apply
   in a `--raised` box with *Undo this Apply…* (a `--danger` outline button). Then the inbox now → after
-  (Home's big numbers, the rack's bar), a row per column (a 4px band in its colour, name and label chip,
+  (two big numbers, the rack's bar), a row per column (a 4px band in its colour, name and label chip,
   inbox now → after with the after in `--accent`, what Apply does to its mail, its filter pill opening the
   drawer); rows Apply changes first, the rest muted. *Also on Apply* lists only what no row shows; *Never
   touched* is one note. Details live elsewhere: the name opens the column, the Gmail tab the rest. Undo and Remove everything
