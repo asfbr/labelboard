@@ -82,18 +82,37 @@ function getState() {
 // ---------- Today: archive the threads you're done with (or put them back), and read again the ones you opened in Gmail ----------
 // ops: [{ ids, add, remove }] over INBOX, UNREAD and STARRED only (Sync.js actOps refuses the rest), each one a click on the
 // board. The stored read is patched the same way, so the next load agrees; Gmail's change log confirms it on the next read.
-function actThreads(json) {
-  var S = LabelboardSync, ops = S.actOps(JSON.parse(json)), log = {};
+// seen: the read the page showed, { from: its historyId, at: { thread: its last message, s } }. A thread somebody wrote in since stays
+// put (held: as it is now), and one Gmail refuses stops the rest (left, why): the page puts both back.
+function actThreads(json, seenJson) {
+  var S = LabelboardSync, ops = S.actOps(JSON.parse(json)), log = {}, skip = {}, did = {}, left = [], stop = null;
   if (!ops) throw plain_('Today only archives, marks as read and stars. Nothing changed.');
   notAuto_(); BUDGET = { tokens: 0, at: 0 };
-  ops.forEach(function (o) { o.ids.forEach(function (id) { modifyThread_(id, { addLabelIds: o.add, removeLabelIds: o.remove }, { log: log }); }); });
+  var held = newSince_(ops, seenJson ? JSON.parse(seenJson) : null);
+  held.forEach(function (t) { skip[t.id] = 1; });
+  ops.forEach(function (o) { o.ids.forEach(function (id) {
+    if (skip[id]) return;
+    if (!stop) try { modifyThread_(id, { addLabelIds: o.add, removeLabelIds: o.remove }, { log: log }); did[id] = 1; return; } catch (e) { stop = e; }
+    left.push(id);
+  }); });
+  if (stop && !Object.keys(did).length) throw stop;
+  ops = ops.map(function (o) { return { ids: o.ids.filter(function (id) { return did[id]; }), add: o.add, remove: o.remove }; });
   patchStored_(function (snap, recent) {
     var have = {}, spare = []; snap.threads.concat(recent ? recent.threads : []).forEach(function (t) { have[t.id] = 1; });
     var back = [].concat.apply([], ops.map(function (o) { return o.add.indexOf('INBOX') >= 0 ? o.ids : []; })).filter(function (id) { return !have[id]; });
     if (back.length) { var me = snap.account, names = labelNames_(); back.forEach(function (id) { var r = threadRecord_(id, me, names); if (r) spare.push(r); }); } // put back after the window was off
-    return S.actOn(snap, recent, ops, spare);
+    var r = S.actOn(snap, recent, ops, spare);
+    return held.length ? S.patchThreads(r.snapshot, r.recent, held, []) : r;
   });
-  return JSON.stringify({ missing: log.missing || 0 });
+  return JSON.stringify({ missing: log.missing || 0, held: held, left: left, why: stop ? String(stop.message || stop) : '' });
+}
+// Of the threads about to leave the inbox, those with a message from somebody else you haven't seen. Gmail's change log names the
+// few to look at (2 units); when it no longer reaches back, all of them are looked at.
+function newSince_(ops, seen) {
+  var ids = [].concat.apply([], ops.map(function (o) { return o.remove.indexOf('INBOX') >= 0 ? o.ids : []; })); if (!seen || !ids.length) return [];
+  var ch = seen.from ? historySince_({ historyId: seen.from }) : null, look = ch ? ids.filter(function (id) { return ch.fetch[id]; }) : ids; if (!look.length) return [];
+  var me = Session.getActiveUser().getEmail().toLowerCase(), names = labelNames_();
+  return look.map(function (id) { return threadRecord_(id, me, names); }).filter(function (t) { return t && t.msgs.some(function (m) { return !m[1] && m[0] > (seen.at[t.id] || 0); }); });
 }
 function checkThreads(json) {
   var me = Session.getActiveUser().getEmail().toLowerCase(), names, recs = [], gone = [];
@@ -203,11 +222,11 @@ function defaultConfig_(me) {
 // it didn't fit (.error); optsJson {window: true} turns it back on at 30 days.
 function scanInbox(cursorJson, optsJson) {
   var start = Date.now(), me = Session.getActiveUser().getEmail().toLowerCase(), S = LabelboardSync;
-  var c = cursorJson ? JSON.parse(cursorJson) : null, st = c ? getBlob_('scan', null) : null;
+  var c = cursorJson ? JSON.parse(cursorJson) : null, st = c ? getBlob_('scan', null) : null, opts = optsJson ? JSON.parse(optsJson) : {};
+  if (!opts.auto) { notAuto_(); CACHE.put('scanning', '1', 600); } // the hourly run keeps off; a tab closed halfway stops counting in ten minutes
   BUDGET = c && c.budget || { tokens: 0, at: 0 };
   if (!st) {
-    var snap = getBlob_('snapshot', null) || { threads: [] }, opts = optsJson ? JSON.parse(optsJson) : {}, was = snap.window || {};
-    if (!opts.auto) notAuto_();
+    var snap = getBlob_('snapshot', null) || { threads: [] }, was = snap.window || {};
     var win = opts.window != null ? !!opts.window : !(was.off || was.error);
     var days = !opts.window && was.days && !was.error ? was.days : S.WINDOW_DAYS; // fewer when 30 didn't fit
     var now = gmail_(S.COST.getProfile, function () { return Gmail.Users.getProfile('me'); }).historyId; // before listing: later changes show up next time
@@ -256,7 +275,7 @@ function scanInbox(cursorJson, optsJson) {
 
   if (win) win = saveWindow_(snapshot, win, parts.window);
   for (var j = 0; j < c.parts; j++) delBlob_('scan.p' + j);
-  delBlob_('scan');
+  delBlob_('scan'); CACHE.remove('scanning');
   return Object.assign({ done: true, count: threads.length, total: threads.length, kept: kept, dropped: st.dropped, window: win || null }, read);
 }
 function listThreads_(params) {
@@ -485,7 +504,7 @@ function runLater() {
 // take off, are read as a read does (threads.get) and changed per rules.js peopleChanges. Each change joins the last
 // Apply's record, so its undo takes it back. `peopleAt`: when the last full run started (setLater_ starts it).
 function runPeople_(rules, log, start, now) {
-  if (getBlob_('scan', null) || CACHE.get('apply.m.n') || CACHE.get('auto') || readRecord_().undo) return; // yours is running: the next hour catches up
+  if (CACHE.get('scanning') || CACHE.get('apply.m.n') || CACHE.get('auto') || readRecord_().undo) return; // yours is running: the next hour catches up
   var R = LabelboardRules, me = Session.getActiveUser().getEmail().toLowerCase(), names = labelNames_(), ids = {}, who = {}, cand = {};
   Object.keys(names).forEach(function (id) { ids[names[id]] = id; });
   var adopted = readIds_('adoptedLabels'), owned = readIds_('ownedLabels').filter(function (id) { return adopted.indexOf(id) < 0; }).map(function (id) { return names[id]; }).filter(Boolean);
@@ -493,6 +512,7 @@ function runPeople_(rules, log, start, now) {
   rules.forEach(function (r) { r.firm.concat(r.me).forEach(function (a) { who[a] = 1; }); });
   put(listThreads_({ q: after + ' {' + Object.keys(who).map(function (a) { return 'from:' + a; }).join(' ') + '}' }));
   rules.forEach(function (r) { r.solo.forEach(function (l) { if (ids[l]) put(listThreads_({ q: after, labelIds: [ids[l]] })); }); });
+  delete cand[readNote_().thread]; // from you to you, but not colleague mail
   var lid = function (n) { return /^(INBOX|UNREAD|STARRED|IMPORTANT)$/.test(n) ? n : ids[n]; }, sys = function (n) { return lid(n) === n; };
   var rec = readRecord_(), e = rec.applies[rec.applies.length - 1], got = {}, changed = false, full = Object.keys(cand).every(function (id) {
     if (Date.now() - start > 3 * 60000) return false; // the rest waits for the next hour, from the same mark
@@ -525,7 +545,7 @@ function runPeople_(rules, log, start, now) {
 var AUTO_EVERY = 6 * 3600e3;
 function runAuto_(start) {
   var config = getBlob_('config', null), auto = config && config.auto || {}, snap = getBlob_('snapshot', null);
-  if (!auto.read || !snap || !snap.threads.length || Date.now() - Date.parse(snap.generatedAt) < AUTO_EVERY) return;
+  if (!auto.read || neverRead_(snap) || Date.now() - Date.parse(snap.generatedAt) < AUTO_EVERY) return;
   alone_(function () {
     var log = { at: Date.now() };
     try {
@@ -538,8 +558,9 @@ function runAuto_(start) {
   });
 }
 // Runs fn with a read, an Apply or an undo of yours kept out (notAuto_), or not at all while one of yours runs: the next hour tries again.
+function neverRead_(snap) { return !snap || !snap.threads.length && !snap.historyId; } // an empty inbox was read all the same
 function alone_(fn) {
-  if (getBlob_('scan', null) || CACHE.get('apply.m.n') || readRecord_().undo) return;
+  if (CACHE.get('scanning') || CACHE.get('apply.m.n') || readRecord_().undo) return;
   var lock = LockService.getUserLock(); if (!lock.tryLock(1000)) return;
   CACHE.put('auto', String(Date.now()), 600);
   try { fn(); } finally { CACHE.remove('auto'); lock.releaseLock(); }
@@ -547,7 +568,7 @@ function alone_(fn) {
 // The read, inside three minutes of the run or dropped (null).
 function readAlone_(start) {
   var c = null, res;
-  do { res = scanInbox(c, JSON.stringify({ auto: true })); c = res.next; } while (!res.done && Date.now() - start < 3 * 60000);
+  try { do { res = scanInbox(c, JSON.stringify({ auto: true })); c = res.next; } while (!res.done && Date.now() - start < 3 * 60000); } catch (e) { delBlob_('scan'); throw e; }
   if (res.done) return res;
   delBlob_('scan'); return null;
 }
@@ -559,7 +580,7 @@ function readAlone_(start) {
 function readNote_() { return JSON.parse(PROPS.getProperty('note') || '{}'); }
 function runNote_(start) {
   var config = getBlob_('config', null), auto = config && config.auto || {}, snap = getBlob_('snapshot', null), last = readNote_();
-  if (!auto.note || !snap || !snap.threads.length || Date.now() - start > 3 * 60000) return;
+  if (!auto.note || neverRead_(snap) || Date.now() - start > 3 * 60000) return;
   var tz = auto.tz || 'Etc/GMT', now = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd H u').split(' ');
   if (!LabelboardNote.due({ date: now[0], hour: Number(now[1]), dow: Number(now[2]) }, auto, last.date)) return;
   alone_(function () {

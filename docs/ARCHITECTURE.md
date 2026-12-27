@@ -219,7 +219,14 @@ Unlike gmailctl, filters Labelboard did not create are never deleted.
 - **Acting** (`today.js act`): the page patches its own read with `Sync.js actOn` and draws at once; the call to Gmail
   (`actThreads`, 40 threads each) goes through a queue of one, never while a read runs, and is put back on top of whatever a
   load brings (`replay`). `actOn` also returns the undo, thread by thread: an unread one goes back unread. The server
-  patches the stored read with the same function, so the next open agrees before any re-read. A refusal undoes the page.
+  patches the stored read with the same function, so the next open agrees before any re-read.
+- **Never a message you haven't seen**: each call carries the `historyId` of the read on screen and every thread's last
+  message. Before taking anything out of the inbox the server asks Gmail's change log what came in since (2 units) and
+  leaves a thread somebody wrote in where it is (`held`); the page shows it again, new message included.
+- **Half done is said as half done**: when Gmail refuses a thread, the ones before it stay done and the rest of that click
+  comes back on the page (`left`). Closing the tab with a call on its way asks first (`beforeunload`).
+- **An old tab doesn't write over newer settings**: drawing Today never saves (the day goes along with your next click), and
+  what you change while a read runs is kept when it lands (`load(edits)`).
 - **Coming back from Gmail**: opening a thread marks it; when the tab shows again, `checkThreads` reads only those (20 at
   most) and crosses off what you answered, looking once more after 35 s because Gmail holds a sent message for a while.
 - *Later* is Labelboard's, not Gmail's snooze (its API has none): `config.ui.later` {id: {d, u}}, off until `u` or a newer
@@ -237,6 +244,8 @@ Unlike gmailctl, filters Labelboard did not create are never deleted.
   waiting on you tomorrow. *Remove everything* trashes the last one and switches it off.
 - The board's address comes from `ScriptApp.getService().getUrl()` on each open (property `appUrl`); without it the note has
   no button.
+- **It waits for you, not for a tab you closed**: a read of yours counts as running for ten minutes after its last slice
+  (cache `scanning`). An error in its own read costs that hour only. The colleague rule skips the note's thread.
 
 ## What a card does: actions, conditions, archiving later (Oct 2026)
 - When mail leaves the inbox is one answer per column (`b.archive`: right away, Gmail's own; `b.later`: after

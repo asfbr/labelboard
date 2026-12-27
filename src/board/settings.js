@@ -193,7 +193,7 @@ window.LabelboardSettings = function (B) {
       '<div class="plan-actions"><button class="btn" type="button" data-act="import">Import a file…</button></div>' +
       '<h3 class="rv-h">Export</h3><p class="note">Everything on this page plus where you placed each card, as one file you can import on another account, keep as a backup, or hand to Claude so its review starts from your choices.</p>' +
       '<div class="plan-actions"><button class="btn" type="button" data-act="export">Export settings</button></div>' +
-      (S.canUndo && S.snapshot.threads.length ? '<h3 class="rv-h">Start over</h3><p class="note">Takes every label and filter Labelboard made out of Gmail and hands back filters you adopted. You see what goes back before anything changes.</p>' +
+      (S.canUndo && (S.snapshot.threads.length || S.snapshot.historyId) ? '<h3 class="rv-h">Start over</h3><p class="note">Takes every label and filter Labelboard made out of Gmail and hands back filters you adopted. You see what goes back before anything changes.</p>' +
         '<div class="plan-actions"><button class="btn danger" type="button" data-act="remove-all">Remove everything Labelboard made…</button></div>' : '');
   }
   // The AI brief: one file for whichever AI you pick, and its answer pasted back (a review, as importFile takes it).

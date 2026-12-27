@@ -386,6 +386,9 @@ On the real account, before touching that area.
 - [x] The daily triage page on claude.ai (4 Dec): 28 threads read with their labels, Claude 7 s for one call,
   one thread moved (a second board label off, the right one kept, still in the inbox, checked in Gmail).
 - [ ] The daily triage page: a correction reaching the Sheet live (offline harness only so far).
+- [ ] Today, *Done* on a thread that got a new message after the read: it stays and says so; and how long a click takes, now that
+  each one asks Gmail's change log first.
+- [ ] Closing the tab right after *Done* asks first, inside Google's frame too (the browser may not show it there).
 - [ ] *Read mail again* on the live board (now reads the last 30 days too), then Flow and a second re-read.
 - [ ] Move a labelled card, Review, Apply: re-sort removing a label was never seen live.
 - [ ] The re-read without Gmail's change log (last read about a week old).

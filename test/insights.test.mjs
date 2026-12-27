@@ -292,6 +292,8 @@ test('desk: the list is kept once you start it, new pressing mail joins, answere
   const fresh = { ...TH({ from: 'new@orbit.com', msgs: [0] }) }; fresh.msgs = [[NOW / 1000, 0]];
   d = I.desk(W([fresh, ts[1]]), { threads: ts.concat(fresh) }, day, '2026-10-16', at + 1, 2);
   assert.ok(d.day.ids.includes(fresh.id)); // came in after the list was made, and ranks
+  d = I.desk([{ t: ts[2], why: ['back'] }, { t: ts[1], why: [] }], mail, day, '2026-10-16', at + 1, 2);
+  assert.deepEqual([d.day.ids, d.left], [[ts[0].id, ts[1].id, ts[2].id], 2]); // put off until this morning, and the list was started before that
   const mine = { ...ts[1], msgs: ts[1].msgs.concat([[NOW / 1000, 1]]) };
   assert.equal(I.desk([], { threads: [ts[0], mine] }, day, '2026-10-16', at + 1, 2).rows[1].done, 'answered');
   const gone = { ...ts[1], labels: [] };

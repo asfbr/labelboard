@@ -467,7 +467,7 @@ var LabelboardInsights = (function (R) {
 
   // ---------- Today: a list you can finish ----------
   // The first `size` waiting threads, kept until tomorrow in that order once you did one of them; until then a newer read
-  // makes the list again. Mail that arrives later joins when it ranks that high. at: when the mail was read.
+  // makes the list again. Mail that arrives later joins when it ranks that high, and so does what you put off until now. at: when the mail was read.
   // day (config.ui.day): { date, at, ids, done: { id: answered | done | later } }.
   // Returns the day to keep, a row per thread (w: its waiting row, null once done) and what else could wait (more).
   function desk(waiting, mail, day, date, at, size) {
@@ -477,7 +477,7 @@ var LabelboardInsights = (function (R) {
     waiting.forEach(function (w) { by[w.t.id] = w; });
     mail.threads.forEach(function (t) { byId[t.id] = t; });
     if (!d.ids.length) d.ids = waiting.slice(0, size).map(function (w) { return w.t.id; });
-    else waiting.slice(0, size).forEach(function (w) { if (!has(w) && last(w.t) > d.at) d.ids.push(w.t.id); });
+    else waiting.slice(0, size).forEach(function (w) { if (!has(w) && (last(w.t) > d.at || (w.why || []).indexOf('back') >= 0)) d.ids.push(w.t.id); });
     var rows = d.ids.map(function (id) {
       var t = byId[id], w = by[id];
       if (w) { delete d.done[id]; return { id: id, t: t, w: w, done: null }; }

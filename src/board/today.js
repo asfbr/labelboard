@@ -4,7 +4,7 @@
 window.LabelboardToday = function (ctx) {
   'use strict';
   var S = ctx.S, R = window.LabelboardRules, I = window.LabelboardInsights, Y = window.LabelboardSync, $ = ctx.$, h = ctx.h, fmt = ctx.fmt, plural = ctx.plural;
-  var D = null, open = null, menu = null, went = {}, queue = [], sending = false, last = null, popped = null; // popped: the pip that just filled
+  var D = null, open = null, menu = null, went = {}, queue = [], sending = false, last = null, popped = null, unread = {}; // popped: the pip that just filled. unread: what Done took off a thread, for Put back
   var one = function (n, a, b) { return n === 1 ? a : b; };
   var colorOf = function (id) { var b = ctx.bucket(id); return ctx.bandOf(b) || (b && b.id !== 'unsorted' ? 'var(--muted)' : 'var(--hatch)'); };
   var svg = function (d, n) { return '<svg width="' + (n || 16) + '" height="' + (n || 16) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
@@ -18,7 +18,7 @@ window.LabelboardToday = function (ctx) {
   function data() {
     var now = Date.now(), u = ctx.ui(), o = ctx.prioOpts(), pr = I.priorities(S.snapshot, S.built, S.config, now, o), since = ctx.since();
     var d = I.desk(pr.waiting, S.mail, u.day, dayKey(now), Date.parse(S.snapshot.generatedAt), size());
-    if (JSON.stringify(d.day) !== JSON.stringify(u.day || null)) { u.day = d.day; ctx.save(); }
+    u.day = d.day; // saved with the next thing you do: drawing alone must not write an old tab's settings over newer ones
     d.waiting = pr.waiting; d.live = d.rows.filter(function (r) { return r.w; }); d.over = d.rows.filter(function (r) { return !r.w; });
     d.since = since && since < Date.parse(S.snapshot.generatedAt) ? since : now - 864e5; // first visit, or nothing read since: the last day
     d.news = I.news(S.mail, S.built, S.config, d.since);
@@ -136,23 +136,52 @@ window.LabelboardToday = function (ctx) {
   function find(ids) { var m = {}; ids.forEach(function (id) { m[id] = 1; }); return all().filter(function (t) { return m[t.id]; }); }
   function local(ops, spare) { var r = Y.actOn(S.snapshot, S.recent, ops, spare); S.snapshot = r.snapshot; S.recent = r.recent; ctx.rebuild(); return r.undo; }
   function redraw() { ctx.render(); }
-  // One call at a time, never while a read runs: its load would bring back the mail as it was (replay puts these on top).
-  function send(job) { queue.push(job); pump(); }
+  function setOf(ids) { var m = {}; ids.forEach(function (id) { m[id] = 1; }); return m; }
+  function idsOf(ops) { return [].concat.apply([], ops.map(function (o) { return o.ids; })); }
+  function pick(ops, ids) { var m = setOf(ids); return ops.map(function (o) { return { ids: o.ids.filter(function (id) { return m[id]; }), add: o.add, remove: o.remove }; }).filter(function (o) { return o.ids.length; }); }
+  // 40 threads a call, one call at a time, never while a read runs: its load would bring back the mail as it was (replay puts these on top).
+  // job: { ops, undo, was: the threads as you saw them, back(ids): their marks on today's list, no(n, did): what to say when Gmail refuses }
+  function send(job) {
+    var at = {}, ids = idsOf(job.ops); job.ids = ids; job.did = 0;
+    job.was.forEach(function (t) { var m = t.msgs && t.msgs[t.msgs.length - 1]; at[t.id] = m ? m[0] : Math.floor(Date.parse(t.date) / 1000); });
+    job.seen = { from: S.snapshot.historyId || '', at: at };
+    for (var i = 0; i < ids.length; i += 40) queue.push({ job: job, ids: ids.slice(i, i + 40), ops: pick(job.ops, ids.slice(i, i + 40)), was: job.was });
+    pump();
+  }
   function pump() {
     if (sending || !queue.length || ctx.busy()) return;
     var j = queue[0]; sending = true;
-    ctx.API.act(j.ops).then(function () { queue.shift(); }, function (e) {
-      queue.shift(); local(j.undo, j.was); if (j.failed) j.failed(); redraw();
-      ctx.oops(e, 'Gmail didn\'t take that, so it is back on your list. ' + (ctx.said(e) || 'Nothing else changed. Try again.'), 9000);
-    }).then(function () { sending = false; pump(); });
+    ctx.API.act(j.ops, j.job.seen).then(function (r) {
+      var held = r && r.held || [], left = r && r.left || []; queue.shift(); j.job.did += j.ids.length - held.length - left.length;
+      if (held.length) stays(j.job, held); if (left.length) refused(j.job, left, new Error(r.why));
+    }, function (e) { queue.shift(); refused(j.job, j.ids, e); }).then(function () { sending = false; pump(); });
   }
+  // Gmail didn't take it: these threads and the rest of the same click go back to how they were.
+  function refused(job, ids, e) {
+    queue = queue.filter(function (q) { if (q.job !== job) return true; ids = ids.concat(q.ids); return false; });
+    local(pick(job.undo, ids), job.was); settle(job, ids);
+    ctx.oops(e, job.no(ids.length, job.did) + ' ' + (ctx.said(e) || 'Try again.').replace(/ ?Nothing (else )?changed\./, ''), 9000);
+  }
+  // Somebody wrote in it after the read you were looking at: it stays, with the new message on it.
+  function stays(job, recs) {
+    var p = Y.patchThreads(S.snapshot, S.recent, recs, []), n = recs.length; S.snapshot = p.snapshot; S.recent = p.recent; ctx.rebuild();
+    settle(job, recs.map(function (t) { return t.id; }));
+    ctx.toast(job.ids.length < 2 ? 'Not archived: a new message came in on "' + subj(recs[0]) + '". It is back on your list.' : fmt(n) + ' of them got new mail since the last read, so ' + one(n, 'it stays', 'they stay') + ' in your inbox.', 9000);
+  }
+  function settle(job, ids) { job.back(ids); if (last && last.job === job && ids.length === job.ids.length) last = null; redraw(); }
   function replay() { queue.forEach(function (j) { local(j.ops, j.was); }); }
-  // said: what the toast tells. day: { id: code } marks on today's list, taken off again by an undo or a refusal.
-  function act(ids, add, remove, said, day) {
+  // said: what the toast tells. day: { id: code } marks on today's list, taken off again by an undo or a refusal. no: as in send.
+  function act(ids, add, remove, said, day, no) {
     var was = find(ids), ops = [{ ids: ids, add: add, remove: remove }], undo = local(ops), marks = day || {};
-    var mark = function (on) { var u = ctx.ui().day; if (!u) return; Object.keys(marks).forEach(function (id) { if (on) u.done[id] = marks[id]; else delete u.done[id]; }); ctx.save(); };
-    mark(true); redraw(); send({ ops: ops, undo: undo, was: was, failed: function () { mark(false); } });
-    offer(said, function () { mark(false); if (day) open = ids[0]; local(undo, was); redraw(); if (day) focusCard(); send({ ops: undo, undo: ops, was: was }); });
+    var mark = function (on, some) { var u = ctx.ui().day; if (!u) return; Object.keys(marks).forEach(function (id) { if (some && some.indexOf(id) < 0) return; if (on) u.done[id] = marks[id]; else delete u.done[id]; }); ctx.save(); };
+    var job = { ops: ops, undo: undo, was: was, back: function (x) { mark(false, x); }, no: no || function () { return 'Gmail didn\'t take that, so nothing changed.'; } };
+    if (day && undo[0]) unread[ids[0]] = undo[0].add;
+    mark(true); redraw(); send(job);
+    offer(said, function () {
+      mark(false); if (day) open = ids[0]; local(undo, was); redraw(); if (day) focusCard();
+      send({ ops: undo, undo: ops, was: was, back: function (x) { mark(true, x); }, no: function (n) { return 'The undo didn\'t reach Gmail, so ' + (n > 1 ? fmt(n) + ' threads stay' : 'it stays') + (add.length ? ' in your inbox.' : ' archived.'); } });
+    });
+    if (last) last.job = job;
   }
   function offer(said, back, id) { last = function () { last = null; back(); ctx.toast('Undone.'); }; last.id = id; ctx.toast(said, 7000, { text: 'Undo', fn: function () { if (last) last(); } }); }
   function byId(id) { return D.rows.filter(function (r) { return r.id === id; })[0]; }
@@ -161,7 +190,7 @@ window.LabelboardToday = function (ctx) {
     var r = byId(id), m = {}; if (!r || !r.w) return;
     if (id === open) open = nextOf(id);
     popped = id; m[id] = 'done';
-    act([id], [], ['INBOX', 'UNREAD'], 'Done: archived and marked read.', m); focusCard();
+    act([id], [], ['INBOX', 'UNREAD'], 'Done: archived and marked read.', m, function () { return 'Gmail didn\'t take that, so it is back on your list.'; }); focusCard();
   }
   function putOff(id, i) {
     var l = laters()[i], r = byId(id), u = ctx.ui(), t = r && r.t; if (!l || !t) return;
@@ -171,14 +200,16 @@ window.LabelboardToday = function (ctx) {
   }
   function putBack(id) {
     var u = ctx.ui(), r = byId(id); if (!r) return;
-    if (u.day.done[id] === 'done') return act([id], ['INBOX'], [], 'Back in your inbox.', {}), delete u.day.done[id], open = id, ctx.save(), render();
+    if (u.day.done[id] === 'done') return act([id], unread[id] || ['INBOX'], [], 'Back in your inbox.', null, function () { return 'Gmail didn\'t take that, so it stays archived.'; }), delete u.day.done[id], open = id, ctx.save(), render();
     if (u.later) delete u.later[id]; if (u.hidden) delete u.hidden[id];
     if (last && last.id === id) last = null; // nothing left for its Undo to do
     delete u.day.done[id]; open = id; ctx.save(); render(); focusCard(); ctx.toast('Back on your list.');
   }
   function sweep(i) {
     var rows = i == null ? D.sweep.rows : [D.sweep.rows[i]], ids = [].concat.apply([], rows.map(function (r) { return r.ids; }));
-    act(ids, [], ['INBOX'], 'Archived ' + plural(ids.length, 'thread') + (i == null ? '' : ' from ' + rows[0].title) + '.');
+    act(ids, [], ['INBOX'], 'Archived ' + plural(ids.length, 'thread') + (i == null ? '' : ' from ' + rows[0].title) + '.', null, function (n, did) {
+      return did ? fmt(did) + ' archived, then Gmail stopped: the other ' + fmt(n) + ' ' + one(n, 'is', 'are') + ' back in your inbox.' : 'Gmail didn\'t take that, so ' + plural(n, 'thread') + ' ' + one(n, 'is', 'are') + ' back in your inbox.';
+    });
   }
   function more() { var u = ctx.ui(); u.day.ids = u.day.ids.concat(D.more.slice(0, 5).map(function (w) { return w.t.id; })); if (!open) open = D.more[0].t.id; ctx.save(); render(); focusCard(); }
 
@@ -190,7 +221,8 @@ window.LabelboardToday = function (ctx) {
       var p = Y.patchThreads(S.snapshot, S.recent, r.threads, r.gone), ok = r.threads.filter(function (t) { return I.waitsSince(t) == null; });
       S.snapshot = p.snapshot; S.recent = p.recent; replay(); ctx.rebuild();
       if (ok.length) { popped = ok[0].id; if (ok.some(function (t) { return t.id === open; })) open = nextOf(open); }
-      redraw(); if (ok.length) ctx.toast(ok.length > 1 ? fmt(ok.length) + ' answered, crossed off.' : 'Answered: ' + subj(ok[0]) + '. Crossed off.', 4000);
+      redraw(); if (ok.length) ctx.save(); // drawing marked them answered
+      if (ok.length) ctx.toast(ok.length > 1 ? fmt(ok.length) + ' answered, crossed off.' : 'Answered: ' + subj(ok[0]) + '. Crossed off.', 4000);
       // Gmail holds a sent message a few seconds (undo send): look once more
       var again = r.threads.filter(function (t) { return I.waitsSince(t) != null && tries[t.id] < 2; });
       if (again.length) { again.forEach(function (t) { went[t.id] = tries[t.id] + 1; }); setTimeout(returned, 35000); }
@@ -218,6 +250,7 @@ window.LabelboardToday = function (ctx) {
   // Keys while Today shows (app.js sends them here before the tabs' digits). True: taken.
   function key(e) {
     var k = e.key, inBtn = /^(BUTTON|A|SELECT|INPUT)$/.test(e.target.tagName), l = D ? D.live : [], i = l.map(function (r) { return r.id; }).indexOf(open), to;
+    if (e.repeat && !/^(j|k|ArrowUp|ArrowDown)$/.test(k)) return true; // a key held down only moves, it never clears the list
     if (k === 'z' || k === 'Z') { if (!last) return false; last(); return true; }
     if (menu) {
       if (k === 'Escape') { menu = null; render(); focusCard(); return true; }

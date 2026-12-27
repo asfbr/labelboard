@@ -9,12 +9,13 @@
   var fmt = function (n) { return Number(n).toLocaleString('en-US'); };
   var plural = function (n, one, many) { return fmt(n) + ' ' + (n === 1 ? one : many || one + 's'); };
 
-  // keep === true: hold on to the settings on the page (changed while a quiet read ran; their save is on its way).
-  // Strictly true, since .then(load) hands it a server reply.
-  function load(keep) {
+  // edits: S.edits when the read began, or this load. Settings changed on the page since stay (their save is on its way); otherwise
+  // the server's replace them. Only a number counts: .then(load) hands it a server reply.
+  function load(edits) {
+    if (typeof edits !== 'number') edits = S.edits || 0;
     return API.load().then(function (st) {
-      var first = opening();
-      S.snapshot = st.snapshot; S.config = keep === true ? S.config : st.config; noteZone(); S.seeds = st.seeds || []; S.mode = st.mode; S.gmail = st.gmail || {}; S.recent = st.recent || null;
+      var first = opening(), keep = (S.edits || 0) !== edits;
+      S.snapshot = st.snapshot; S.config = keep ? S.config : st.config; noteZone(); S.seeds = st.seeds || []; S.mode = st.mode; S.gmail = st.gmail || {}; S.recent = st.recent || null;
       S.record = st.record || { applies: [] }; S.canUndo = !!(API.undo && st.record); // the preview undoes only with a record.json
       S.config.cards = S.config.cards || {}; S.claudeUrl = st.claudeSheet || null;
       TODAY.replay(); // what you did on Today while this load ran
@@ -44,11 +45,11 @@
   // The morning note's hour is the hour where you are: the board tells the server when that changed.
   function noteZone() { var a = S.config.auto, tz = Intl.DateTimeFormat().resolvedOptions().timeZone; if (a && a.note && tz && a.tz !== tz) { a.tz = tz; save(); } }
   function quietRead() {
-    if (!API.refresh || S.reading || !S.snapshot.threads.length || R.readAge(S.snapshot.generatedAt, Date.now()).minutes <= (view() === 'home' ? 10 : 60) || !$('progress').hidden || TODAY.pending() || !$('review').hidden) return;
-    var edits = S.edits;
+    if (!API.refresh || S.reading || neverRead() || R.readAge(S.snapshot.generatedAt, Date.now()).minutes <= (view() === 'home' ? 10 : 60) || !$('progress').hidden || TODAY.pending() || !$('review').hidden) return;
+    var edits = S.edits || 0;
     S.reading = true; renderMeta();
     return API.refresh(null).then(function (r) {
-      return load(S.edits !== edits).then(function () { if (r && r.kept && r.fetched) toast('Caught up: ' + plural(r.fetched, 'thread') + ' new or changed since the last read.', 5000); });
+      return load(edits).then(function () { if (r && r.kept && r.fetched) toast('Caught up: ' + plural(r.fetched, 'thread') + ' new or changed since the last read.', 5000); });
     }).catch(function (e) { if (said(e)) toast('The board shows the last read. ' + said(e), 8000); else console.error(e); }) // the header stays red: Read mail again is there
       .then(function () { S.reading = false; renderMeta(); TODAY.pump(); });
   }
@@ -56,7 +57,7 @@
   // placements (mergeReview: never over a card you placed), then the Sheet gets the board as it now stands. One at a time;
   // a load meanwhile runs it once more after. Never during a read: its load would replace the settings this merges into.
   function claudeSync() {
-    if (!API.claudeSheet || !(S.config.claude || {}).sheet || !S.snapshot.threads.length || S.reading || !$('progress').hidden) return Promise.resolve();
+    if (!API.claudeSheet || !(S.config.claude || {}).sheet || neverRead() || S.reading || !$('progress').hidden) return Promise.resolve();
     if (S.syncing) { S.syncAgain = true; return Promise.resolve(); }
     S.syncing = true; S.syncAgain = false;
     var write = function () { return API.claudeSheet(R.sheetRows(R.reviewBrief(S.mail, S.built, S.config, false))); };
@@ -73,6 +74,8 @@
       .then(function () { S.syncing = false; if (S.syncAgain) claudeSync(); });
   }
   function reading() { if (S.reading) toast('Labelboard is reading what changed. Try again in a few seconds.'); return !!S.reading; }
+  // What you did on Today is still on its way to Gmail: closing now would lose it.
+  window.addEventListener('beforeunload', function (e) { if (TODAY.pending()) { e.preventDefault(); e.returnValue = ''; } });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && S.snapshot && !opening()) { quietRead(); TODAY.returned(); } });
   // Errors say what stopped, what's safe, what to do (docs/BRAND.md rule 6). An error that already says it in
   // plain words (e.plain, or a server message starting "Labelboard: ") is shown; anything else goes to the console.
@@ -93,7 +96,7 @@
   function visit() {
     var u = ui();
     if (!S.visit) { S.visit = { since: Date.parse(u.seen || '') || null }; if (u.open !== 'last') u.view = u.open === 'board' ? 'board' : 'home'; }
-    if (S.snapshot.threads.length && u.seen !== S.snapshot.generatedAt) { u.seen = S.snapshot.generatedAt; save(); }
+    if (!neverRead() && u.seen !== S.snapshot.generatedAt) { u.seen = S.snapshot.generatedAt; save(); }
   }
   function applyUi() {
     var u = ui(), root = document.documentElement;
@@ -138,14 +141,15 @@
 
   // ---------- render ----------
   function render() {
-    document.body.classList.toggle('is-new', !S.snapshot.threads.length);
+    document.body.classList.toggle('is-new', neverRead());
     rendering = true; renderMeta(); renderRack(); renderBoard(); renderBanner(); rendering = false;
     applyView();
   }
   var rendering = false; // render() draws the view once, at the end
   // ---------- views: the board, or one of the views beside it (views.js), kept in config.ui.view ----------
   var MERGED = { flow: 'gmail', filters: 'gmail', labels: 'gmail', overview: 'inbox', threads: 'inbox' }; // tabs before Oct 2026, kept in config.ui.view
-  function view() { var v = MERGED[ui().view] || ui().view; return S.snapshot && S.snapshot.threads.length && VIEWS.NAMES[v] ? v : 'board'; }
+  function view() { var v = MERGED[ui().view] || ui().view; return S.snapshot && !neverRead() && VIEWS.NAMES[v] ? v : 'board'; }
+  function neverRead() { return !S.snapshot.threads.length && !S.snapshot.historyId; } // an empty inbox was read all the same
   function applyView() {
     var v = view(), board = v === 'board';
     document.body.dataset.view = v;
@@ -184,7 +188,7 @@
       (rd.relabeled ? '; labels checked again on ' + fmt(rd.relabeled) + ' threads (the last read was too long ago for Gmail\'s change log)' : '') + '.' : '');
     var out = S.mail.threads.length - snap.threads.length, days = snap.window && snap.window.days || 30;
     how = plural(snap.threads.length, 'inbox thread') + (out ? ', plus ' + fmt(out) + ' from the last ' + days + ' days that are out of your inbox (cards count them, the inbox numbers don\'t)' : '') + '. Read ' + how;
-    $('meta').innerHTML = '<span class="m-who">' + h(snap.account) + '</span>' + (!snap.threads.length ? '' : (S.reading ? '<span class="reading" role="status">Reading what changed…</span>'
+    $('meta').innerHTML = '<span class="m-who">' + h(snap.account) + '</span>' + (neverRead() ? '' : (S.reading ? '<span class="reading" role="status">Reading what changed…</span>'
         : '<span class="' + (age.stale ? 'stale' : '') + '" title="' + h(how) + '">read ' + (rd && rd.auto ? 'on its own ' : '') + h(age.text) + '</span>') + appliedHtml()) +
       (S.mode === 'apps-script' ? '' : snap.source === 'demo' ? '<span class="pill" title="A made-up mailbox (dev/demo.mjs). Nothing here is real mail.">Demo: made-up mail</span>'
         : '<span class="pill" title="Changes save on this computer and Gmail is not touched. To see new mail, ask Claude to refresh the snapshot.">Preview: Gmail is not touched</span>');
@@ -389,7 +393,7 @@
   var sortables = [], FIT = 6;
   function renderBoard() {
     sortables.forEach(function (s) { s.destroy(); }); sortables = [];
-    if (!S.snapshot.threads.length) return SET.firstRun($('board'), refresh);
+    if (neverRead()) return SET.firstRun($('board'), refresh);
     var tops = {}; // a re-render keeps each column where you had scrolled it
     document.querySelectorAll('.board [data-scroll]').forEach(function (el) { tops[el.dataset.scroll] = el.scrollTop; });
     filterInfo(); renderReview();
@@ -527,7 +531,7 @@
   // The header's Review button says whether Gmail has caught up with the board.
   // The badge counts filter and label changes plus the inbox threads Apply sorts: everything not in Gmail yet.
   function renderReview() {
-    var btn = $('btn-review'), f = S.fs && S.fs.pending, t = S.st ? S.st.apply.threads : 0, n = (f || 0) + t, known = f != null && S.snapshot.threads.length;
+    var btn = $('btn-review'), f = S.fs && S.fs.pending, t = S.st ? S.st.apply.threads : 0, n = (f || 0) + t, known = f != null && !neverRead();
     btn.classList.toggle('primary', !known || n > 0);
     btn.innerHTML = known && !n ? 'Gmail is up to date' : 'Review changes' + (n ? ' <span class="badge">' + fmt(n) + '</span>' : '');
     var parts = [f && plural(f, 'filter or label change', 'filter and label changes'), t && plural(t, 'inbox thread') + ' to sort'].filter(Boolean);
@@ -1339,9 +1343,9 @@
   }
   // opts.window: true turns the 30-day read back on after it was stopped or didn't fit. applied: Apply's summary, when the read follows it.
   function refresh(opts, applied) {
-    var res;
+    var res, edits = S.edits || 0;
     if (!applied && reading()) return Promise.resolve();
-    return (API.refresh ? API.refresh(showProgress, opts) : Promise.resolve()).then(function (r) { res = r; return load(); })
+    return (API.refresh ? API.refresh(showProgress, opts) : Promise.resolve()).then(function (r) { res = r; return load(edits); })
       .then(function () {
         hideProgress();
         // says how the read went, so a slow one explains itself (the header keeps it, with more in its tooltip)
@@ -1372,7 +1376,7 @@
   document.addEventListener('keydown', function (e) {
     var k = e.key, t = e.target, keys = $('keys'), open = document.querySelector('.sheet:not([hidden])') || $('drawer').classList.contains('open');
     var typing = /^(SELECT|TEXTAREA)$/.test(t.tagName) || t.tagName === 'INPUT' && !/^(checkbox|radio|button|range|color)$/.test(t.type) || t.isContentEditable;
-    if (e.altKey || e.ctrlKey || e.metaKey || typing || !S.snapshot || !S.snapshot.threads.length) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || typing || !S.snapshot || neverRead()) return;
     if (k === '?' && (!open || !keys.hidden)) { e.preventDefault(); keys.hidden = !keys.hidden; if (!keys.hidden) $('ky-close').focus(); return; }
     if (open) return;
     if (view() === 'home' && $('view').querySelector('.today') && !e.shiftKey && TODAY.key(e)) return;

@@ -23,16 +23,16 @@ function app(threads, o = {}) {
   let id = 0;
   const Gmail = { Users: {
     getProfile: call('profile', () => ({ emailAddress: ME, historyId: '900' })),
-    Labels: { list: call('labels', () => ({ labels: ['INBOX', 'UNREAD', 'STARRED', 'SENT'].map((n) => ({ id: n, name: n, type: 'system' })) })) },
+    Labels: { list: call('labels', () => ({ labels: ['INBOX', 'UNREAD', 'STARRED', 'SENT'].map((n) => ({ id: n, name: n, type: 'system' })).concat((o.labels || []).map((n) => ({ id: 'L-' + n, name: n, type: 'user' }))) })) },
     History: { list: call('history', () => ({ history: o.history || [] })) },
     Threads: {
       list: call('threads.list', (me, p) => ({ threads: [...box.values()].filter((t) => (p.labelIds ? labelsOf(t).includes('INBOX') : !labelsOf(t).includes('INBOX'))).map((t) => ({ id: t.id, historyId: t.historyId || '1' })) })),
-      get: call('threads.get', (me, i) => box.get(i) || missing()),
-      modify: call('threads.modify', (body, me, i) => { const t = box.get(i) || missing(); t.messages.forEach((m) => { m.labelIds = [...new Set(m.labelIds.filter((l) => !body.removeLabelIds.includes(l)).concat(body.addLabelIds))]; }); return t; }),
+      get: call('threads.get', (me, i) => { if (o.getFails) throw new Error('Backend Error'); return box.get(i) || missing(); }),
+      modify: call('threads.modify', (body, me, i) => { if ((o.refuse || []).includes(i)) throw new Error('Labelboard: Gmail is busy. Nothing changed.'); const t = box.get(i) || missing(); t.messages.forEach((m) => { m.labelIds = [...new Set(m.labelIds.filter((l) => !body.removeLabelIds.includes(l)).concat(body.addLabelIds))]; }); return t; }),
     },
     Messages: {
       list: call('messages.list', () => ({ messages: [] })),
-      insert: call('messages.insert', (m) => { if (o.insertFails) throw new Error('Mail service not enabled'); id++; box.set('note' + id, thread('note' + id, [[0, ME, 'Labelboard', '', m.labelIds]], clock.now)); return { id: 'mnote' + id, threadId: 'note' + id }; }),
+      insert: call('messages.insert', (m) => { if (o.insertFails) throw new Error('Mail service not enabled'); id++; box.set('note' + id, thread('note' + id, [[0, ME, 'Labelboard', '', m.labelIds]], clock.now)); box.get('note' + id).messages[0].payload.headers.find((x) => x.name === 'To').value = ME; return { id: 'mnote' + id, threadId: 'note' + id }; }),
       trash: call('messages.trash', (me, i) => { box.delete(i.replace(/^m/, '')) || missing(); }),
     },
     Settings: { Filters: { list: call('filters', () => ({ filter: [] })) } },
@@ -122,4 +122,43 @@ test('a note that fails keeps the old one and says why; one of your own reads ru
   o.locked = false; a.g.runLater(); assert.equal(JSON.parse(a.props.note).error, undefined); assert.equal(JSON.parse(a.props.note).date, '2026-10-14');
   const r = JSON.parse(a.g.applyUndo('all', '[]')); assert.equal(r.done, true); // Remove everything takes the note with it
   assert.deepEqual([a.names('messages.trash').map((c) => c[2]), a.props.note], [['mnote1'], undefined]);
+});
+
+const seenOf = (a) => JSON.stringify({ from: a.blobOf('snapshot').historyId, at: Object.fromEntries(a.blobOf('snapshot').threads.map((t) => [t.id, t.msgs[t.msgs.length - 1][0]])) });
+test('Done never archives a message you have not seen: the thread stays, as it is now, even when a later read already has it', () => {
+  const o = {}, a = app(MAIL(), o); readAll(a); const seen = seenOf(a), ops = JSON.stringify([{ ids: ['t1', 't2'], add: [], remove: ['INBOX', 'UNREAD'] }]);
+  a.box.get('t1').messages.push(...thread('t1', [[0, 'Ana <ana@acme.com>', 'Re: Budget', 'One more thing: can we move it?', ['INBOX', 'UNREAD']]]).messages);
+  a.box.get('t2').messages.push(...thread('t2', [[0, ME, 'Re: Site visit', 'See you!', ['SENT']]]).messages); // your own answer doesn't hold it
+  o.history = ['t1', 't2'].map((id) => ({ messagesAdded: [{ message: { threadId: id } }] }));
+  readAll(a); // the read on its own, while your tab still shows the older one
+  const r = JSON.parse(a.g.actThreads(ops, seen));
+  assert.deepEqual([r.held.map((t) => [t.id, t.count]), r.left, a.labels('t1').includes('INBOX'), a.labels('t2')], [[['t1', 2]], [], true, ['SENT']]);
+  assert.deepEqual(a.blobOf('snapshot').threads.map((t) => t.id), ['t1']);
+  assert.deepEqual(JSON.parse(a.g.actThreads(JSON.stringify([{ ids: ['t1'], add: [], remove: ['INBOX'] }]), seenOf(a))).held, []); assert.ok(!a.labels('t1').includes('INBOX')); // seen now: it goes
+});
+
+test('Gmail refusing halfway: what went stays done and is said, the rest comes back; nothing done is an error', () => {
+  const o = { refuse: ['t2'] }, a = app(MAIL(), o); readAll(a);
+  const r = JSON.parse(a.g.actThreads(JSON.stringify([{ ids: ['t1', 't2', 't3'], add: [], remove: ['INBOX'] }])));
+  assert.deepEqual([r.left, r.why], [['t2', 't3'], 'Labelboard: Gmail is busy. Nothing changed.']);
+  assert.deepEqual(a.blobOf('snapshot').threads.map((t) => t.id), ['t2']); // the stored read says what Gmail does
+  assert.throws(() => a.g.actThreads(JSON.stringify([{ ids: ['t2'], add: [], remove: ['INBOX'] }])), /Gmail is busy/);
+});
+
+test('an empty inbox is still read and still gets its note; an error or a tab closed mid-read costs one hour, not the day', () => {
+  const o = {}, a = app(MAIL().slice(2), o); readAll(a); assert.equal(a.blobOf('snapshot').threads.length, 0);
+  a.g.saveConfig(JSON.stringify(config({ auto: { note: true, read: true, tz: 'America/New_York' } }))); a.clock.now += 24 * HOUR;
+  a.box.set('t9', thread('t9', [[0, 'Ana <ana@acme.com>', 'Lunch', 'Are you free?', ['INBOX']]], a.clock.now));
+  o.getFails = true; a.g.runLater(); assert.equal(a.names('messages.insert').length, 0);
+  o.getFails = false; a.cache.scanning = '1'; a.g.runLater(); assert.equal(a.names('messages.insert').length, 0); // a read of yours is running
+  delete a.cache.scanning; a.g.runLater(); assert.equal(a.names('messages.insert').length, 1); // ten minutes later nobody is
+  assert.deepEqual(a.blobOf('snapshot').threads.map((t) => t.id), ['t9']); assert.equal(a.cache.auto, undefined);
+});
+
+test('the colleague rule leaves the morning note alone', () => {
+  const o = { labels: ['Team'] }, a = app([thread('c1', [[0, 'Lee <lee@firm.com>', 'Plan', 'Here it is.', ['INBOX']]])], o); readAll(a);
+  a.g.saveConfig(JSON.stringify(config({ auto: { note: true, tz: 'America/New_York' } }))); a.g.runLater(); assert.ok(a.box.has('note1'));
+  a.props.ownedLabels = JSON.stringify(['L-Team']);
+  a.g.runPeople_([{ id: 'who:x', kind: 'people', side: 'only', title: 'Colleagues', bucket: 'team', labels: ['Team'], base: { archive: true }, extra: {}, when: null, firm: ['firm.com'], me: [ME], solo: ['Team'], others: [] }], {}, a.clock.now, a.clock.now);
+  assert.deepEqual(a.names('threads.modify').map((c) => c[3]), ['c1']); assert.deepEqual(a.labels('note1'), ['INBOX', 'UNREAD']); // the colleague's thread, and only that
 });

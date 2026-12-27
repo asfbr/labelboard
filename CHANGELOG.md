@@ -20,7 +20,10 @@ the same tag holds its `dist/`. v0.0.1 to v0.0.8 went out labelled v0.1 to v0.8.
 - **Priorities** rows have *Done* next to *Hide*.
 - **First change to what Labelboard does without Apply:** *Done* and *Archive* change those threads in Gmail when you click
   them (inbox, read and star only; the server refuses anything else). While Today is open, the board reads what changed
-  after 10 minutes instead of an hour.
+  after 10 minutes instead of an hour. A thread that got a new message after the read you're looking at is never archived:
+  it stays, and Labelboard says so.
+- **Fixed:** an empty inbox no longer brings back the first-run screen or stops Labelboard from reading on its own; an error or
+  a tab closed in the middle of a read no longer stops it for six hours; a change you make while the board reloads is kept.
 - The preview can write the demo as a page: `node dev/serve.mjs <demo folder> --out <folder>`.
 
 ## v0.0.34 · 4 Dec 2026
