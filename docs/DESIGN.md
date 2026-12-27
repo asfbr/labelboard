@@ -162,6 +162,7 @@ hide, and what the board still wants is the last, quietest box.
   waited in `--muted`. Three buttons: *Reply in Gmail* (the one primary), *Done*, *Later* (a small menu under it). The rest
   are rows with the same notch; one opens at a time.
 - **Cleared today** keeps what you did, struck through, with *Put back*. The list never refills by itself: *Five more* does.
+  A finished list offers the morning note in one line, while it is off.
 - **Beside it**, in order: what came in (a row per column), *You're waiting for N answers*, automated threads (a bar in the
   column's colour and *Archive 24*), *Your board*. Under 980px it all goes below the list.
 - **Every action shows at once** and reaches Gmail behind it; a toast says what happened, with *Undo* (7 s, or `Z`). If Gmail

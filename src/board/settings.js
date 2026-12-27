@@ -206,10 +206,10 @@ window.LabelboardSettings = function (B) {
       (!log.apply ? '' : log.apply.applied ? '; applied ' + log.apply.applied : log.apply.nothing ? '; nothing new to apply' : log.apply.waits === 'settings' ? '; nothing applied: you have changes to review first' : log.apply.waits === 'time' ? '; nothing applied: no time left in that hour, the next read tries again' : '; nothing applied: the last Apply stopped, finish it in Review') + '.';
     return '<p class="note">Always, board open or not: Gmail runs your filters on new mail' + (later ? ', and Labelboard checks your inbox every hour for mail that leaves it later (' + plural(later, 'column or card', 'columns and cards') + ')' : '') +
       (who ? (later ? ' and' : ', and Labelboard checks every hour') + ' for colleague mail to label (Gmail filters can\'t tell who else is on a thread)' : '') + '.</p>' +
+      sw('note', '<b>Morning note.</b> Each weekday, today\'s list as one message in your inbox: who to answer first, who owes you an answer, what came in. Labelboard writes it into your mailbox; nothing is sent, and the next one replaces it.') + noteHtml(a, g.note, ago) +
       sw('read', 'Read what changed every 6 hours: the same metadata as <i>Read mail again</i>, never bodies, and nothing changes in Gmail. Never a first read.') +
       sw('apply', 'Then apply what the rules placed on their own: filters for new senders a rule put in a column, and labels on new inbox mail. Only when nothing of yours waits for Review (your settings are the ones you last applied). It never moves or takes off a label and never touches yours; each run is an Apply you can undo in Review.', !a.read) +
       (last ? '<p class="note">' + h(last) + '</p>' : '') +
-      sw('note', 'Each weekday morning, put a note in your inbox: who to answer first, who owes you an answer, what came in. Labelboard writes it into your mailbox; nothing is sent, and the next one replaces it.') + noteHtml(a, g.note, ago) +
       (S.mode === 'apps-script' ? '' : '<p class="note">This runs only in your Apps Script, not in this preview.</p>');
   }
   // The morning note: its hour, how the last one went, and what today's would say (note.js, the text the server writes).

@@ -80,7 +80,8 @@ window.LabelboardToday = function (ctx) {
     var more = d.more.length, out = '';
     if (d.live.length) out += '<ul class="td-list">' + d.live.map(function (r) { return r.id === open ? openHtml(r) : rowHtml(r); }).join('') + '</ul>';
     else out += '<div class="td-fin">' + (d.rows.length ? '<p>' + ['answered', 'done', 'later'].map(function (k) { var n = d.over.filter(function (r) { return r.done === k; }).length; return n ? '<span><b>' + fmt(n) + '</b> ' + { answered: 'answered', done: 'done', later: 'for later' }[k] + '</span>' : ''; }).join('') + '</p>' : '') +
-      '<p class="td-rest">' + (more ? plural(more, 'older thread') + ' can wait until tomorrow\'s list.' : 'Every thread from people in your inbox has your answer last.') + '</p></div>';
+      '<p class="td-rest">' + (more ? plural(more, 'older thread') + ' can wait until tomorrow\'s list.' : 'Every thread from people in your inbox has your answer last.') + '</p>' +
+      ((S.config.auto || {}).note ? '' : '<p class="td-offer">On weekdays this list can come to you, as one note in your own inbox. <button type="button" class="linkish" data-open-settings="auto">Set up the morning note</button></p>') + '</div>';
     if (more) out += '<p class="td-more"><button type="button" class="btn" data-td="more">' + (more < 5 ? 'The last ' + fmt(more) : 'Five more') + '</button><span>' + (d.live.length ? plural(more, 'older thread') + ' can wait. ' : '') + '<button type="button" class="linkish" data-goto="priorities">See them all</button></span></p>';
     if (d.over.length) out += '<h3 class="td-sub">Cleared today</h3><ul class="td-list">' + d.over.map(overHtml).join('') + '</ul>';
     return out;
