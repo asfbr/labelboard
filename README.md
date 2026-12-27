@@ -3,7 +3,7 @@
 <h1 align="center">Labelboard for Gmail™</h1>
 
 <p align="center"><b>Drag your inbox into shape.</b><br>
-A board of cards that becomes your Gmail labels and filters. Runs in your own Google account.</p>
+Who to answer today, and a board of cards that becomes your Gmail labels and filters. Runs in your own Google account.</p>
 
 <p align="center">
   <a href="https://github.com/asfbr/labelboard/actions/workflows/test.yml"><img src="https://github.com/asfbr/labelboard/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
@@ -15,19 +15,24 @@ A board of cards that becomes your Gmail labels and filters. Runs in your own Go
 
 ---
 
-Gmail filters are powerful and miserable to write. Labelboard reads your inbox, groups it into cards
-(a client, a tool, a newsletter, a deal), and lets you sort those cards into columns by dragging them.
-Each column is a label. When the board looks right, one click writes the labels and filters to Gmail
-and sorts the mail already sitting in your inbox.
+Labelboard does two things with a full inbox. Every day it gives you a short list of who to answer first,
+one you can finish. Behind it, a board groups your mail into cards (a client, a tool, a newsletter, a deal)
+that you sort into columns by dragging. Each column is a label: when the board looks right, one click writes
+the labels and filters to Gmail and sorts the mail already sitting in your inbox.
 
+- **A list you can finish.** Seven threads, picked by who wrote, what they ask and how long they've waited.
+  Reply in Gmail and it crosses itself off; or mark it done, or put it off. Beside it: who owes you an
+  answer, what came in, and automated mail to archive in one click.
 - **See it before it happens.** The top of the board shows your inbox now and after you apply: *1,200 in
-  your inbox, 716 stay*. Every drag updates it. Every card and column says whether Gmail already has
-  it sorted or what Apply still changes.
+  your inbox, 716 stay*. Every drag updates it, and a mark on each card and column says what
+  still waits for Apply.
 - **Sort by what mail is about, not who sent it.** A lawyer's email about a client lands with that
   client, not under "Lawyers".
-- **Plain-word review.** Before anything touches Gmail, you read what will change and what won't.
+- **Plain-word review.** Before a label or filter reaches Gmail, you read what will change and what won't.
 - **Your filters stay yours.** The filters you already have show next to the board. Labelboard never
   edits or deletes one unless you hand it over.
+
+![Today: seven threads to answer, the first one open with Reply in Gmail, Done and Later, and beside it what came in, who owes you an answer and automated mail to archive](docs/screenshots/today.png)
 
 ![The board: cards for clients, tools and newsletters sorted into columns, with the inbox before and after sorting at the top](docs/screenshots/board.png)
 
@@ -35,16 +40,14 @@ and sorts the mail already sitting in your inbox.
 
 ## See your inbox from every side
 
-Labelboard opens on Home, and next to the board are three views of the same decisions:
+Labelboard opens on Today, and next to the board are three views of the same mail:
 
 | View | What it answers |
 |---|---|
-| **Home** | What now? The next step, big (sort the new senders, apply, answer what waits on you), the rest of what waits beside it, what came in since you last looked, and a door to each view. Settings → Look picks how it looks (What now, Gallery or Labels) and whether Labelboard opens on it. |
+| **Today** | Who do I answer first? One thread open at a time, with why it's there (you starred it, it asks you something, they wrote again), *Reply in Gmail*, *Done* (archives it and marks it read) and *Later* (tomorrow, Monday, in two weeks, when they write again). All of it by keyboard, with an Undo. Settings → Look sets how many a day and which tab opens. |
 | **Gmail** | What does Gmail do with my mail? Filters on the left (each column's, yours), labels on the right in Gmail's colours, your threads flowing between them: labelled already, labelled once you apply, or leaving the inbox. Set when a column's mail leaves the inbox (right away, after a few days, once read), merge a label of yours into any other (from its menu or by dragging it), clear labels left over from an earlier layout, fix colours that look alike. Under it, each filter day by day. |
 | **Inbox** | Who fills your inbox? Bubbles per sender or company, grouped by column, who writes the most, and every inbox thread as one square, by column or by age. |
-| **Priorities** | What waits on you? Threads from people where the last message is theirs, most pressing first (hide one until it gets a new message, or leave out colleagues-only threads), how long they've waited, the time to clear them at your pace, and the automated mail still cluttering the inbox. Below, your replies over the last 30 days: how many threads you answered, how fast, per column, and what you archived without answering. |
-
-![Home: the next step in big type, what else waits beside it, what came in since you last looked, and a small picture of each view](docs/screenshots/home.png)
+| **Priorities** | What waits on you? Threads from people where the last message is theirs, most pressing first: mark one done, hide it until it gets a new message, or leave out colleagues-only threads. How long they've waited, the time to clear them at your pace, and the automated mail still cluttering the inbox. Below, your replies over the last 30 days: how many threads you answered, how fast, per column, and what you archived without answering. |
 
 | Gmail | Inbox |
 |---|---|
@@ -61,13 +64,16 @@ Labelboard opens on Home, and next to the board are three views of the same deci
   plus the last 30 days of archived and sent mail, so mail your filters keep out of the inbox shows on
   the board too (off in one click in Priorities). In Drive it sees only the one Sheet it makes for
   Claude, and only if you ask for it.
-- **Nothing happens without Apply, unless you switch it on.** Reading, dragging and every view are
-  read-only. Apply creates labels and filters and sorts inbox threads. It never sends mail, and deletes
-  only what you set a card to delete, plus labels: its own once nothing uses them, and one of yours only
+- **Nothing changes in Gmail without your click, unless you switch it on.** Reading, dragging and looking
+  change nothing. On Today and Priorities, *Done* and *Archive* take those threads out of your inbox, each
+  with an Undo. Apply creates labels and filters and sorts inbox threads. Labelboard never sends mail, and
+  deletes only what you set a card to delete, plus labels: its own once nothing uses them, and one of yours only
   after you merge or hand it over. While you're away, one hourly check runs only if you asked for it: it
   archives mail a column or card set to leave the inbox later, and, if you switched them on in Settings →
   Runs on its own, reads what changed every 6 hours and applies what the rules placed (never while
   something of yours waits for Review; each run is an Apply you can undo).
+- **The morning note is yours alone.** Off by default. Each weekday it writes today's list into your own
+  inbox as one message. Nothing is sent: Gmail files it the way an import would, and the next one replaces it.
 - **Open source.** Every line that touches your mail is in this repo.
 
 ## Get started
@@ -181,6 +187,7 @@ takes a baked file once and keeps the cards you placed.
 ```sh
 npm test                                   # rule engine, sync and views (Node, no dependencies)
 node dev/serve.mjs ~/.labelboard 8765       # the board on a local snapshot, Gmail untouched
+npm run demo && node dev/serve.mjs ~/.labelboard-demo --out <folder>    # the clickable demo as a page (made-up mail only)
 node dev/ingest-mcp.mjs <pages> <labels.json> <out.json> <you@domain>   # snapshot from Gmail MCP pages
 node dev/ai-read.mjs prep|merge [dataDir]   # the AI read in parts, then one file to import (skills/labelboard)
 ```

@@ -222,14 +222,19 @@ var LabelboardInsights = (function (R) {
     var o = turns(t.msgs).open; return o == null ? null : o * 1000;
   }
 
+  // Their messages since your last one: 2 or more is someone who wrote again.
+  function theirs(t) { var n = 0; for (var i = (t.msgs || []).length - 1; i >= 0 && !t.msgs[i][1]; i--) n++; return n; }
+
   // ---------- Priorities: what in the inbox waits on you ----------
-  // "Waiting on you" is waitsSince(): the last word is theirs. Score: starred, then Gmail's Important,
-  // a topic column, then how long it has waited. opts (optional): hidden ({ thread id: its date when you hid it }; a
-  // newer message brings it back), colleaguesOut (leave out threads with only colleagues on them, R.whoIsOn). Both
-  // only shorten the waiting list; hidden and colleagues count what they took or would take out.
+  var WEIGHT = { back: 10, star: 8, topic: 3, important: 2, again: 1.5, asks: 1.5, cc: -2 };
+  // "Waiting on you" is waitsSince(): the last word is theirs. Score: one you put off that is due, starred, a topic
+  // column, Gmail's Important, wrote again, asks something (each fades with age), then how long it has waited (cc: you're not in To or Cc). opts (optional): hidden ({ thread id: its date when you hid it }; a
+  // newer message brings it back), later ({ thread id: { d: its date, u: when it comes back (ISO) } }, first in the list
+  // once it does), colleaguesOut (leave out threads with only colleagues on them, R.whoIsOn). They only shorten the
+  // waiting list; hidden, later and colleagues count what they took or would take out. why: what put it there, for Today.
   function priorities(snapshot, built, config, now, opts) {
     opts = opts || {};
-    var byB = bucketsById(config), ps = places(snapshot, built, config), cardByKey = {}, hid = opts.hidden || {}, hidden = 0, colleagues = 0;
+    var byB = bucketsById(config), ps = places(snapshot, built, config), cardByKey = {}, hid = opts.hidden || {}, lat = opts.later || {}, hidden = 0, later = 0, colleagues = 0;
     built.cards.forEach(function (c) { cardByKey[c.key] = c; });
     var waiting = [], ages = { week: 0, month: 0, quarter: 0, older: 0 }, people = 0, answered = 0, recent = { week: 0, month: 0 }, noise = {}, machineStays = 0;
     ps.forEach(function (p) {
@@ -245,16 +250,20 @@ var LabelboardInsights = (function (R) {
       if (w == null) { answered++; return; }
       if (p.out) return;
       if (hid[t.id] && hid[t.id] >= t.date) { hidden++; return; }
+      var put = lat[t.id] && lat[t.id].d >= t.date ? lat[t.id] : null;
+      if (put && now < Date.parse(put.u)) { later++; return; }
       var only = R.whoIsOn(t, config) === 'only'; if (only) colleagues++;
       if (only && opts.colleaguesOut) return;
       days = Math.max(0, (now - w) / DAY);
       ages[days <= 7 ? 'week' : days <= 30 ? 'month' : days <= 90 ? 'quarter' : 'older']++;
-      var score = (t.labels.indexOf('STARRED') >= 0 ? 8 : 0) + (t.labels.indexOf('IMPORTANT') >= 0 ? 2 : 0) + (b && b.topics ? 3 : 0) + Math.max(0, 4 - Math.log2(1 + days));
-      waiting.push({ t: t, card: p.card, title: cardByKey[p.card] ? cardByKey[p.card].title : '', bucket: p.bucket, days: Math.floor(days), score: score });
+      var n = theirs(t), why = [put && 'back', t.labels.indexOf('STARRED') >= 0 && 'star', n > 1 && 'again', R.asks(t) && 'asks', t.labels.indexOf('IMPORTANT') >= 0 && 'important', b && b.topics && 'topic', t.dir === 0 && 'cc'].filter(Boolean);
+      var fade = days <= 14 ? 1 : days <= 45 ? .7 : .4; // a star from months ago no longer tops the list
+      var score = why.reduce(function (s, k) { return s + WEIGHT[k] * (k === 'back' ? 1 : fade); }, 0) + Math.max(0, 4 - Math.log2(1 + days));
+      waiting.push({ t: t, card: p.card, title: cardByKey[p.card] ? cardByKey[p.card].title : '', bucket: p.bucket, days: Math.floor(days), score: score, why: why, n: n });
     });
     waiting.sort(function (a, z) { return z.score - a.score || z.t.date.localeCompare(a.t.date); });
     return {
-      inbox: ps.length, people: people, answered: answered, recent: recent, ages: ages, waiting: waiting, machineStays: machineStays, hidden: hidden, colleagues: colleagues,
+      inbox: ps.length, people: people, answered: answered, recent: recent, ages: ages, waiting: waiting, machineStays: machineStays, hidden: hidden, later: later, colleagues: colleagues,
       noise: Object.keys(noise).map(function (k) { return noise[k]; }).filter(function (x) { return x.n >= 3; }).sort(function (a, z) { return z.n - a.n; }).slice(0, 8),
     };
   }
@@ -456,6 +465,69 @@ var LabelboardInsights = (function (R) {
     return n;
   }
 
+  // ---------- Today: a list you can finish ----------
+  // The first `size` waiting threads, kept until tomorrow in that order once you did one of them; until then a newer read
+  // makes the list again. Mail that arrives later joins when it ranks that high, and so does what you put off until now. at: when the mail was read.
+  // day (config.ui.day): { date, at, ids, done: { id: answered | done | later } }.
+  // Returns the day to keep, a row per thread (w: its waiting row, null once done) and what else could wait (more).
+  function desk(waiting, mail, day, date, at, size) {
+    var by = {}, byId = {}, same = !!day && day.date === date, d = same && (day.at === at || Object.keys(day.done || {}).length) ? { date: date, at: day.at, ids: day.ids.slice(), done: Object.assign({}, day.done) } : { date: date, at: at, ids: [], done: {} };
+    if (same) size = Math.max(size, day.ids.length); // "Five more" stays
+    var has = function (w) { return d.ids.indexOf(w.t.id) >= 0; }, last = function (t) { return t.msgs && t.msgs.length ? t.msgs[t.msgs.length - 1][0] * 1000 : Date.parse(t.date); };
+    waiting.forEach(function (w) { by[w.t.id] = w; });
+    mail.threads.forEach(function (t) { byId[t.id] = t; });
+    if (!d.ids.length) d.ids = waiting.slice(0, size).map(function (w) { return w.t.id; });
+    else waiting.slice(0, size).forEach(function (w) { if (!has(w) && (last(w.t) > d.at || (w.why || []).indexOf('back') >= 0)) d.ids.push(w.t.id); });
+    var rows = d.ids.map(function (id) {
+      var t = byId[id], w = by[id];
+      if (w) { delete d.done[id]; return { id: id, t: t, w: w, done: null }; }
+      // off the waiting list without a word from Today: answered, archived in Gmail, or a switch hides it (no row then)
+      if (!d.done[id] && t) { if (waitsSince(t) == null) d.done[id] = 'answered'; else if (t.labels.indexOf('INBOX') < 0) d.done[id] = 'done'; }
+      return t && d.done[id] ? { id: id, t: t, w: null, done: d.done[id] } : null;
+    }).filter(Boolean);
+    var left = rows.filter(function (r) { return r.w; }).length;
+    return { day: d, rows: rows, left: left, done: rows.length - left, more: waiting.filter(function (w) { return !has(w); }) };
+  }
+  // Waiting on them: the last word is yours, 3 to 30 days old, and it asked for something. Inbox and window, the threads
+  // only you wrote in too. who: their address, name when some mail of theirs says it. hidden as in priorities().
+  var CALENDAR = /^((updated )?invitation|accepted|declined|tentative|canceled|cancelled|convite( atualizado)?|aceito|recusado|cancelado)\b[^:]*:/i;
+  function owed(threads, config, now, hidden) {
+    var names = {}, out = [], hid = hidden || {}, me = (config.me || []).map(R.addr);
+    threads.forEach(function (t) { if (t.fromName && !names[t.from]) names[t.from] = t.fromName; });
+    threads.forEach(function (t) {
+      var m = t.msgs && t.msgs[t.msgs.length - 1]; if (!m || !m[1]) return;
+      var days = (now / 1000 - m[0]) / 86400, alone = me.indexOf(t.from) >= 0 || t.msgs.every(function (x) { return x[1]; });
+      var who = alone ? (t.to || [])[0] : t.from;
+      if (days < 3 || days > 30 || !R.asks(t) || CALENDAR.test(t.subject || '') || hid[t.id] && hid[t.id] >= t.date) return;
+      if (!who || R.isMachine(who) || isAlias(who, config) || me.indexOf(who) >= 0) return;
+      out.push({ t: t, who: who, name: names[who] || '', days: Math.floor(days), alone: alone });
+    });
+    return out.sort(function (a, z) { return a.days - z.days || String(z.t.date).localeCompare(String(a.t.date)); });
+  }
+  // Automated mail sitting in the inbox now, a day old or more and not starred: a row per card with the threads "Archive" takes.
+  function sweep(snapshot, built, config, now) {
+    var byB = bucketsById(config), cardByKey = {}, rows = {}, n = 0;
+    built.cards.forEach(function (c) { cardByKey[c.key] = c; });
+    places(snapshot, built, config).forEach(function (p) {
+      var t = p.t; if (isPerson(p, byB, config) || !t.from || isAlias(t.from, config) || t.labels.indexOf('STARRED') >= 0 || now - Date.parse(t.date) < DAY) return;
+      var c = cardByKey[p.card], k = c ? c.key : 'from:' + t.from, r = rows[k] = rows[k] || { key: c ? c.key : null, title: c ? c.title : t.fromName || t.from, bucket: p.bucket, ids: [], last: t };
+      r.ids.push(t.id); if (t.date > r.last.date) r.last = t; n++;
+    });
+    return { n: n, rows: Object.keys(rows).map(function (k) { return rows[k]; }).sort(function (a, z) { return z.ids.length - a.ids.length || a.title.localeCompare(z.title); }) };
+  }
+  // What came in since `sinceMs`, column by column: n threads with new mail, stay of them in the inbox, and the latest few.
+  function news(mail, built, config, sinceMs) {
+    var s = sinceMs / 1000, cols = {}, n = 0, stay = 0;
+    placesOf(mail.threads, built, config).forEach(function (p) {
+      var m = p.t.msgs; if (!(m ? m.some(function (x) { return !x[1] && x[0] > s; }) : Date.parse(p.t.date) > sinceMs)) return;
+      var c = cols[p.bucket] = cols[p.bucket] || { id: p.bucket, n: 0, stay: 0, latest: [] }, here = p.t.labels.indexOf('INBOX') >= 0;
+      n++; c.n++; if (here) { stay++; c.stay++; } c.latest.push(p.t);
+    });
+    var list = Object.keys(cols).map(function (k) { return cols[k]; });
+    list.forEach(function (c) { c.latest.sort(function (a, z) { return z.date.localeCompare(a.date); }); });
+    return { n: n, stay: stay, cols: list.sort(function (a, z) { return z.n - a.n; }) };
+  }
+
   // ---------- Review: what Apply does, column by column ----------
   // st: R.stats (apply.byThread: what Apply changes per inbox thread). byLabel: LabelboardSync.filterStatus's (null: filters
   // not read). A row per column with inbox mail or filters, in board order, then labels no column uses (bucket null).
@@ -481,7 +553,7 @@ var LabelboardInsights = (function (R) {
     return out;
   }
 
-  return { places: places, since: since, review: review, shift: shift, flowLayout: flowLayout, pack: pack, overview: overview, initials: initials, grid: grid, priorities: priorities,
+  return { places: places, since: since, review: review, shift: shift, flowLayout: flowLayout, pack: pack, overview: overview, initials: initials, grid: grid, priorities: priorities, desk: desk, owed: owed, sweep: sweep, news: news, theirs: theirs,
     turns: turns, waitsSince: waitsSince, replies: replies, filterTrace: filterTrace, gmailFlow: gmailFlow, rowLayout: rowLayout, filterRows: filterRows, strip: strip };
 })(typeof LabelboardRules !== 'undefined' ? LabelboardRules : require('./rules.js'));
 if (typeof module !== 'undefined') module.exports = LabelboardInsights;

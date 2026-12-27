@@ -40,8 +40,9 @@ tab's swatches. A sub-label chip uses the column hue's lightest shade, as Gmail 
 
 | Use | Size / weight |
 |---|---|
-| Rack numbers | 60 / 800 (40 on phones); "still unsorted" 32 |
-| Home's next step | 44 / 800 (32 on phones) |
+| Rack numbers | 60 / 800 (40 on phones) while the board opens; slim after |
+| Today's headline | 52 / 800 (38 on phones) |
+| The open thread's subject | 27 / 700 (22 on phones) |
 | First-run heading | 30 / 800 |
 | Drawer, sheet title | 24 / 700 |
 | Wordmark | 23 / 700 |
@@ -60,8 +61,10 @@ tab's swatches. A sub-label chip uses the column hue's lightest shade, as Gmail 
   with a 3px punched hole at x=9px in `--surface`. Text starts at 30px.
 - A tag without a label (Unsorted, Keep in inbox) is `--hatch`.
 - `clip-path` clips outlines and shadows, so every ring is an inset box-shadow: hover 1px `--hatch`,
-  placed by you 1.5px `--accent`, placed by Claude 1.5px `--claude`, keyboard focus 3px `--accent`.
-- **Who put it there** opens the reason line as a small pill: *You* (`--accent`), *Claude* (`--claude`, a
+  placed by Claude 1.5px `--claude`, keyboard focus 3px `--accent`.
+- **What a card says:** its name, its count, the latest subject in `--muted`, its sub-label. A card you placed says no
+  more: it is settled. A reason line shows only on a suggestion (or Claude's pick), the ones to check.
+- **Who put it there** opens the reason line as a small pill: *Claude* (`--claude`, a
   review you imported or Claude's read), *Rule* (contacts, topics, subject rules, the sender's look) and
   *Gmail* (dashed: labels the mail had before). `rules.js placement().who`. The toolbar's *Show* pick
   filters by it; *Keep it here* in the drawer turns Claude's card into yours.
@@ -74,41 +77,38 @@ tab's swatches. A sub-label chip uses the column hue's lightest shade, as Gmail 
   for anything waiting on Apply (the same accent as the Review button), `--danger` for left out, a
   dashed hollow dot for no filter. The Review button shows the count of waiting changes as a badge, and
   turns into a plain *Gmail is up to date* button when there are none.
-- The funnel means "a Gmail filter". Column heads show the status as a pill with the funnel (accent
-  border while waiting on Apply, dashed when there is none). Every card has a funnel line under its
-  title: solid in `--ink` when live, `--accent` on Apply, `--danger` left out, dashed hollow for none;
-  a hollow muted funnel with a count for filters of yours that match its mail. Compact cards keep the
-  funnels only, before the count.
-- The tag icon means "the mail already here". Same code: `--ink` *Sorted in Gmail* when Gmail's labels
-  already match the board, `--accent` *N to sort on Apply* while Apply would label, archive or unlabel
-  some of it. It sits on the card's funnel line (compact: icon and count), as a second pill on the column
-  head, as a line under the rack (counts for the whole inbox), and per thread in the card drawer ("On
-  Apply: gets X, leaves the inbox"; Gmail's labels now as "In Gmail:"). *Only what Apply changes* in the
-  toolbar keeps the cards with a mail or filter change. The rack's accent number says "after you apply".
-- Known overlap: "placed by you" is also an accent ring, though it is a board choice, not a pending change.
+- The funnel means "a Gmail filter", the tag icon "what Apply still does here". A column head has one pill: *Waits for
+  Apply* (accent, the tag) or *12 wait for Apply*, or a muted *In Gmail*; a filter left out or labelled by the hour
+  keeps its own words. A card has at most two small marks, after its latest subject (compact: by the count): an accent
+  tag while Apply has something to do for it, a `--danger` funnel when its filter was left out, a hollow muted funnel
+  when a filter of yours matches its mail. In Gmail already: no mark. The drawer has the words, per filter and thread
+  ("On Apply: gets X, leaves the inbox"; Gmail's labels now as "In Gmail:"). *Only what Apply changes* in the toolbar
+  keeps the cards with a mail or filter change. The rack's accent number says "after you apply".
 
 ## Layout
-- The page doesn't scroll on a desktop: header, rack and toolbar stay put and the board takes the rest
+- The page doesn't scroll on a desktop: header, toolbar and rack stay put and the board takes the rest
   of the height; each well scrolls by itself. Under 640px the page scrolls and wells cap at 82dvh.
-- Header: wordmark, meta, *Read mail again*, *Review changes* (the one primary) and a gear that opens
-  Settings where you left it. No menu: theme, card density, import, export and *Remove everything
+- Header: wordmark, meta, *Read mail again*, *Review changes* (the one primary, except on Today, where it is *Reply in
+  Gmail* and Review turns plain) and a gear that opens
+  Settings where you left it. On phones two lines: the name and the gear, then the read and Review. No menu: theme, card density, import, export and *Remove everything
   Labelboard made…* (a `--danger` button under *Start over*) all live in Settings.
 - The meta ends with the last Apply ("applied 2 hours ago: 11 filters, 360 threads", dotted underline,
   opens Review), "undone …" after an undo, or a `--danger` "undo stopped". Review leads with that Apply
   in a `--raised` box with *Undo this Apply…* (a `--danger` outline button). Then the inbox now → after
-  (Home's big numbers, the rack's bar), a row per column (a 4px band in its colour, name and label chip,
+  (two big numbers, the rack's bar), a row per column (a 4px band in its colour, name and label chip,
   inbox now → after with the after in `--accent`, what Apply does to its mail, its filter pill opening the
   drawer); rows Apply changes first, the rest muted. *Also on Apply* lists only what no row shows; *Never
   touched* is one note. Details live elsewhere: the name opens the column, the Gmail tab the rest. Undo and Remove everything
   confirm in the Review sheet: *What goes back* / *What stays* in numbers, a filled `--danger` button.
-- A read over an hour old catches up on its own (opening, or coming back to the tab): the meta's read
+- A read over an hour old (10 minutes on Today) catches up on its own (opening, or coming back to the tab): the meta's read
   becomes *Reading what changed…* in `--accent` bold over a 2px crawling dash, Review and *Read mail again*
   wait, and a toast says "Caught up: N threads new or changed" when anything did.
-- Keys: `/` search (from Home it opens the board), `1`–`5` the tabs, `?` the *Keys* sheet (a key column of
+- Keys: `/` search (from Today it opens the board), `1`–`5` the tabs, `?` the *Keys* sheet (a key column of
   `kbd`s, what it does beside). Not while typing in a field, nor over a sheet or the drawer.
-- The rack goes slim (numbers inline, 8px bar, no key) while a long column is scrolled, and opens again
-  at its top.
-- Compact cards (the Cards pick) keep title, count and sub-label; kind and reason hide.
+- The rack is slim (numbers inline, 8px bar, no key, *Sort N unsorted cards*). It is tall only while the board opens
+  and on the first read, when it holds the progress.
+- Under 215px a column's fold button shows on hover or focus only, so the title keeps the row.
+- Compact cards (the Cards pick) keep title, count and sub-label; the subject and the reason hide.
 - Opening: until the settings and snapshot arrive, the header is the wordmark alone and the rack holds
   only its progress bar, sweeping under *Opening your board…* ("Still opening…" past 8 s). No numbers
   show before they're real. A failure stays there in plain words with *Try again*. The theme pick is
@@ -146,41 +146,45 @@ column that leaves after N days or once read (`threadPlace().out`); both are hat
 more leave within the hour after".
 
 ## Triage
-*Sort N unsorted cards one by one* (in the rack, beside "still unsorted") opens a centred sheet over
+*Sort N unsorted cards* (in the rack) opens a centred sheet over
 the dimmed board, one card at a time, biggest first: its numbers, the reason, the latest five subjects
 (three on phones), and a button per column. Keys: 1–9 and 0 pick a column in board order (Unsorted
 left out), Enter keeps the suggestion, S skips, ← goes back, Esc closes. A pill pick switches between
 *Unsorted* and *Not placed yet* (every card you haven't placed). The end screen points to Review.
 
-## Home
-The first tab, and where the wordmark goes (`home.js`). The rack and search hide on it: Home says the
-same thing as the next step. Settings → Look picks the look (`config.ui.home`) and what opens
-(`config.ui.open`: Home by default, the board, or where you left off).
-- **What now** (default). A `--surface` hero: a Read · Sort · Apply · Answer trail (the current step
-  an `--accent` dot), the next step as one sentence at 44/800, what it means in `--muted`, the rack's
-  bar at 16px, and one primary button that does it. Before the first Apply the steps run in order;
-  after it, waiting changes come first, then replies, then new senders in Unsorted. Beside it the
-  rest of what waits, a number each; under it the *Since …* line and a row of doors, one per view
-  with a small picture drawn from its own numbers.
-- **Gallery.** The next step as one line, then a tile per view (4 in a row): its picture at 90px on
-  `--raised`, its number at 32/800.
-- **Labels.** Now → after Apply at 60/800, the next step as one line, then each column as the tag card
-  at poster size (32px band, 8px hole), biggest first; a tag opens the board at that column.
-- *Since …* counts from the read you saw last time (`config.ui.seen`, `insights.js since`): threads
-  with new mail, answered by you, went to a column, new senders in Unsorted. No newer read, no line.
+## Today
+The first tab, and where the wordmark goes (`today.js`). It is about your mail, not about Labelboard: the rack and search
+hide, and what the board still wants is the last, quietest box.
+- **The headline counts down**: *7 to answer today*, *3 left today*, *That's today.* Under it a row of tag-shaped pips,
+  one per thread, in its column's colour: pale while it waits, full with the punched hole once it's cleared.
+- **One thread is open**, as the tag card at poster size (46px band, 14px hole): who, the column's chip, the subject at
+  27/700, Gmail's snippet, then why it is here in bold (*You starred it*, *Asks you something*) and how long it has
+  waited in `--muted`. Three buttons: *Reply in Gmail* (the one primary), *Done*, *Later* (a small menu under it). The rest
+  are rows with the same notch; one opens at a time.
+- **Cleared today** keeps what you did, struck through, with *Put back*. The list never refills by itself: *Five more* does.
+  A finished list offers the morning note in one line, while it is off.
+- **Beside it**, in order: what came in (a row per column), *You're waiting for N answers*, automated threads (a bar in the
+  column's colour and *Archive 24*), *Your board*. Under 980px it all goes below the list.
+- **Every action shows at once** and reaches Gmail behind it; a toast says what happened, with *Undo* (7 s, or `Z`). If Gmail
+  refuses, the thread comes back and the toast says why.
+- Keys: `J`/`K` next and previous, `R` reply, `E` done, `L` later then `1`–`4`, `Z` undo. They show on the buttons, except
+  on phones.
+- Settings → Look: how many a day (`config.ui.daySize`), what opens (`config.ui.open`), and two other looks for this tab
+  (`home.js`, `config.ui.home`), both with the next step for the board as one line. **Gallery**: a tile per view, its picture
+  at 90px on `--raised`, its number at 32/800. **Labels**: now → after Apply at 60/800, then each column as the tag card at
+  poster size; a tag opens the board at that column.
 
 ## Views
-Tabs (a pill row like the menu's picks) in the toolbar switch between Home, the board and three views
+Tabs (a pill row like the menu's picks) in the toolbar switch between Today, the board and three views
 (Gmail, Inbox, Priorities);
-the pick is kept in `config.ui.view`. Off the board, the rack stays slim (hidden on Home), the search
+the pick is kept in `config.ui.view`. The tabs sit above the rack and never move. The rack shows on Board and Gmail, where you change the sorting; on the views
+  about your mail it only appears while a read or Apply runs, as its progress. Off the board the search
 dims what doesn't match, and the *Show* pick and the drag hint hide.
 - **The pane under the board** (board only, `views.js pane`). A `--surface` panel with a grip on top.
-  Folded: *Gmail now* and *After Apply* as two 10px bars by column (hatched leaves the inbox, `--hatch`
-  no label yet) and, on the right, the last move in numbers with *Undo*, else how many inbox threads
-  Apply changes. Pulled up (grip or *Show the flow*, height kept in `config.ui.pane`): a Sankey, Gmail now
+  Folded it is one line: the last move in numbers with *Undo*, else how many inbox threads Apply changes.
+  Pulled up (grip or *Show the flow*, height kept in `config.ui.pane`): a Sankey, Gmail now
   → cards → after Apply; bands Apply leaves alone are faint, the card just moved has an `--accent`
-  outline, and a card's bar drags onto a column (accent ring on the target). The rack goes slim while it's
-  open, and the board keeps 240px.
+  outline, and a card's bar drags onto a column (accent ring on the target). The board keeps 240px.
 - Colour is the column's Gmail label colour, nothing else: rack slices, flow bands, bubbles and squares
   all say "this column". Single-series charts (months, ages) use `--accent`; age steps are opacity on
   the accent (1, .7, .45, .25). Hatched means "skips the inbox", as in the rack.
@@ -200,15 +204,15 @@ dims what doesn't match, and the *Show* pick and the drag hint hide.
   the older mail as one share bar, a dotted line on the day Labelboard made the filter.
 - **Inbox**: *Who writes* (bubbles by column, top writers, months), *Every thread* and *By age* (a square per
   thread), one segmented pick.
-- **Priorities**: *Start here* rows carry a quiet *Hide* pill (shown on hover or focus, always without hover):
-  hidden until a newer message, kept in `config.ui.hidden`. Over the list, a checkbox to leave out threads with
-  only colleagues on them (once any wait) and "N hidden · Show them again". Home's count follows both.
+- **Priorities**: *Start here* rows carry quiet *Done* and *Hide* pills (shown on hover or focus, always without hover).
+  *Done* is Today's, with its Undo; *Hide* lasts until a newer message, kept in `config.ui.hidden`. Over the list, a checkbox to leave out threads with
+  only colleagues on them (once any wait) and "N hidden · Show them again". Today follows both.
 - Avatars are initials on the column colour. No logos yet (they would send sender domains to a favicon
   service; see the roadmap).
 
 ## Motion
 Only in answer to an action: the drawer slides, the tag recolors when it lands in a column, the rack
-slices resize, the toast rises, the progress stripes crawl while a read runs (and sweep while the board opens). One easing (`--ease`).
+slices resize, the toast rises, a pip fills when its thread is cleared and the next one opens, the progress stripes crawl while a read runs (and sweep while the board opens). One easing (`--ease`).
 All of it is off under `prefers-reduced-motion`.
 
 ## Floor

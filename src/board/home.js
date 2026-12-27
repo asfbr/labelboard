@@ -1,9 +1,8 @@
-/* Labelboard Home: what to do now, in one of three looks (Settings → Look): What now (the next step, big), Gallery
+/* Labelboard's first tab, in one of three looks (Settings → Look): Today (the threads to answer first, today.js), Gallery
    (a tile per view with its number) or Labels (each column as a tag). Numbers come from the board's own counts. */
 window.LabelboardHome = function (ctx) {
   'use strict';
   var S = ctx.S, I = window.LabelboardInsights, $ = ctx.$, h = ctx.h, fmt = ctx.fmt, plural = ctx.plural;
-  var STEPS = [['read', 'Read'], ['sort', 'Sort'], ['apply', 'Apply'], ['answer', 'Answer']];
   var VIEWS = [['board', 'Board'], ['gmail', 'Gmail'], ['inbox', 'Inbox'], ['priorities', 'Priorities']];
   var colorOf = function (b) { return ctx.bandOf(b) || (b.id === 'unsorted' ? 'var(--hatch)' : 'var(--muted)'); };
   var one = function (n, a, b) { return n === 1 ? a : b; };
@@ -42,25 +41,6 @@ window.LabelboardHome = function (ctx) {
     return { h: 'Nothing waits on you.', act: 'goto:board', btn: 'Open the board', p: 'Gmail matches the board, and every thread from people in your inbox has your answer last.' };
   }
   function button(act, label, cls) { return '<button type="button" class="btn ' + (cls || '') + '"' + (act.indexOf('goto:') === 0 ? ' data-goto="' + act.slice(5) + '"' : ' data-home="' + act + '"') + '>' + h(label) + '</button>'; }
-  function trail(d) {
-    return '<ol class="hm-trail" aria-label="Where you are">' + STEPS.map(function (s) {
-      var here = s[0] === d.state, done = s[0] === 'read' || !here && !todo(d, s[0]);
-      return '<li class="' + (here ? 'here' : done ? 'done' : '') + '"' + (here ? ' aria-current="step"' : '') + '>' + s[1] + '</li>';
-    }).join('') + '</ol>';
-  }
-  // The rest of what waits, beside the next step (or under it, in the other looks).
-  function queue(d, skip) {
-    var pr = d.pr, items = [
-      ['sort', d.tri.unsorted, one(d.tri.unsorted, 'card still needs a column', 'cards still need a column'), plural(d.st.after.unsortedInInbox, 'inbox thread') + ' from senders with no rule yet.', 'triage', 'Sort them one by one'],
-      ['apply', d.pending, one(d.pending, 'change Gmail doesn\'t have yet', 'changes Gmail doesn\'t have yet'), applyLine(d) + '.', 'review', 'Review changes'],
-      ['answer', pr.waiting.length, one(pr.waiting.length, 'thread waits on your answer', 'threads wait on your answer'), 'About ' + hours(d) + ' at ' + d.pace + ' min each.', 'goto:priorities', 'Priorities'],
-      ['noise', pr.machineStays, one(pr.machineStays, 'automated thread stays in your inbox', 'automated threads stay in your inbox'), 'From machine senders on cards that keep mail.', 'goto:priorities', 'Priorities']];
-    var list = items.filter(function (x) { return x[1] && x[0] !== skip; });
-    return list.length ? '<ul class="hm-queue">' + list.map(function (x) {
-      return '<li><span class="hm-qn' + (x[0] === 'apply' ? ' acc' : '') + '">' + fmt(x[1]) + '</span><span class="hm-qt"><b>' + h(x[2]) + '</b><span>' + h(x[3]) + ' ' +
-        (x[4].indexOf('goto:') === 0 ? '<button type="button" class="linkish" data-goto="' + x[4].slice(5) + '">' : '<button type="button" class="linkish" data-home="' + x[4] + '">') + h(x[5]) + '</button></span></span></li>';
-    }).join('') + '</ul>' : '';
-  }
   function sinceWord(at) {
     var d = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5);
     return d < 1 ? 'Since earlier today' : d < 2 ? 'Since yesterday' : d < 7 ? 'Since ' + new Date(at).toLocaleDateString('en-US', { weekday: 'long' }) : 'Since ' + new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
@@ -116,20 +96,7 @@ window.LabelboardHome = function (ctx) {
     return [fmt(f.all), one(f.all, 'Gmail filter', 'Gmail filters') + ', ' + fmt(f.ours) + ' of them Labelboard\'s' + (ls ? '; ' + plural(ls.rows.length, 'label') : '') + (f.make ? '; ' + fmt(f.make) + ' made on Apply' : ''),
       left ? plural(left, 'label') + ' left over' : 'filters and labels'];
   }
-  function doors(d) {
-    return '<nav class="hm-doors" aria-label="Views">' + VIEWS.map(function (v) {
-      var s = said(v[0], d);
-      return '<button type="button" class="hm-door" data-goto="' + v[0] + '"><span class="hm-door-t">' + v[1] + '</span>' + svg(v[0], 120, 34, d) + '<span class="hm-door-l">' + h(s[0] + ' ' + s[1]) + '</span></button>';
-    }).join('') + '</nav>';
-  }
-
-  // ---------- the three looks ----------
-  function nowHtml(d) {
-    var x = next(d), q = queue(d, d.state);
-    return '<div class="hm-now' + (q ? '' : ' solo') + '"><section class="hm-hero">' + trail(d) + '<h2 class="hm-h">' + h(x.h) + '</h2><p class="hm-p">' + (x.raw ? x.p : h(x.p)) + '</p>' +
-      '<div class="rack-bar hm-bar" role="img" aria-label="' + h(fmt(d.st.before.inbox) + ' inbox threads now, ' + fmt(d.st.after.inbox) + ' after you apply') + '">' + ctx.rackBar() + '</div>' +
-      '<div class="hm-cta">' + button(x.act, x.btn, 'primary big') + (x.act === 'goto:board' ? '' : button('goto:board', 'Open the board', 'big')) + '</div></section>' + q + '</div>' + sinceHtml(d) + doors(d);
-  }
+  // ---------- the looks ----------
   function galleryHtml(d) {
     return nextLine(d) + sinceHtml(d) + '<div class="hm-gal">' + VIEWS.map(function (v) {
       var s = said(v[0], d);
@@ -148,11 +115,11 @@ window.LabelboardHome = function (ctx) {
           '<span class="hm-tag-row"><b>' + fmt(c.inbox) + '</b><span>' + h(what) + (c.change ? '<em>' + fmt(c.change) + ' to sort on Apply</em>' : '') + '</span></span></button>';
       }).join('') + '</div>';
   }
-  var LOOKS = { now: nowHtml, gallery: galleryHtml, tags: tagsHtml };
+  var LOOKS = { gallery: galleryHtml, tags: tagsHtml };
 
   function render() {
-    var d = data(), look = LOOKS[ctx.ui().home] ? ctx.ui().home : 'now';
-    $('view').innerHTML = '<div class="home hm-' + look + '-look">' + LOOKS[look](d) + '</div>';
+    var look = ctx.ui().home, d; if (!LOOKS[look]) return ctx.today.render();
+    d = data(); $('view').innerHTML = '<div class="home hm-' + look + '-look">' + LOOKS[look](d) + '</div>';
   }
   $('view').addEventListener('click', function (e) {
     var a = e.target.closest('[data-home]'), c = e.target.closest('[data-col]');

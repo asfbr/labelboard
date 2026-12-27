@@ -4,6 +4,27 @@ One section per version, newest first; changes not released yet go under `## Unr
 the same tag holds its `dist/`. v0.0.1 to v0.0.8 went out labelled v0.1 to v0.8.0 and were renumbered.
 
 ## Unreleased
+- **Today**, the new first tab: who to answer first, as a list you can finish. Seven threads (5 to 15 in Settings →
+  Look), each with why it's there: you starred it, it asks you something, they wrote again. *Reply in Gmail* opens the
+  thread and crosses it off once you've answered; *Done* archives it and marks it read; *Later* takes it off your list
+  until tomorrow, Monday, in two weeks or when they write again. Every one has an Undo, and keys do it all (R, E, L, J, K, Z).
+- Beside the list: what came in, column by column; **You're waiting for N answers** (your last word asked something, 3 to
+  30 days ago); and the automated mail in your inbox, archived sender by sender or all at once.
+  The first read after this update takes a little longer: it fetches once more the archived threads where you wrote last.
+- **Morning note** (Settings → Runs on its own, off by default): each weekday from the hour you pick, today's list as one
+  message in your own inbox. Nothing is sent and no new permission is asked; the next note replaces it. *See today's note*
+  shows it before you switch it on.
+- **A calmer board.** Two to three times as many cards fit on a screen: a card is its name, its count and the latest subject, with
+  a reason only on suggestions. A column says in one pill what waits for Apply. The bar over the board stays slim, and shows
+  only on Board and Gmail; the tabs no longer move when you change view.
+- **Priorities** rows have *Done* next to *Hide*.
+- **First change to what Labelboard does without Apply:** *Done* and *Archive* change those threads in Gmail when you click
+  them (inbox, read and star only; the server refuses anything else). While Today is open, the board reads what changed
+  after 10 minutes instead of an hour. A thread that got a new message after the read you're looking at is never archived:
+  it stays, and Labelboard says so.
+- **Fixed:** an empty inbox no longer brings back the first-run screen or stops Labelboard from reading on its own; an error or
+  a tab closed in the middle of a read no longer stops it for six hours; a change you make while the board reloads is kept.
+- The preview can write the demo as a page: `node dev/serve.mjs <demo folder> --out <folder>`.
 
 ## v0.0.34 · 4 Dec 2026
 - **VC relationships stays off portfolio threads.** A column with no team address, sub-labels or automated mail

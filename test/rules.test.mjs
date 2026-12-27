@@ -694,3 +694,11 @@ test('an aside column (VC relationships) skips mail sent to another column\'s te
   const got = plan.backfill.filter((e) => e.label === '_Funds').flatMap((e) => e.threadIds);
   assert.deepEqual(got, ['catch']);
 });
+
+test('the settings fingerprint ignores what Today and the morning note keep, so applying on its own never waits for them', () => {
+  const c = { buckets: [{ id: 'a', name: 'A' }], cards: {} }, key = R.settingsKey(c);
+  assert.equal(R.settingsKey({ ...c, ui: { day: { date: '2026-10-16', ids: ['t1'], done: { t1: 'done' } }, later: { t2: {} } } }), key);
+  assert.equal(R.settingsKey({ ...c, auto: { note: true, hour: 8, tz: 'Etc/GMT' } }), key);
+  const on = { ...c, auto: { read: true, apply: true } }; // an install that has it on keeps the key it applied with
+  assert.equal(R.settingsKey({ ...on, auto: { ...on.auto, note: true, hour: 6 } }), R.settingsKey(on)); assert.notEqual(R.settingsKey(on), key);
+});

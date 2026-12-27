@@ -14,6 +14,10 @@ inside an item is marked ✔ or ❓ with a date, never left in prose. When an it
 
 ## Open decisions
 
+- ✔ **27 Dec 2026: a daily desk first, a filter tool second.** Not even the owner opened the app: every screen was about
+  Labelboard, not about their mail. Today is now the first tab, with actions; the board shows mail instead of its own state.
+- ❓ **The daily triage page and Today overlap.** Keep the page for labels only an AI can pick, or fold it into Today? Decide
+  after two weeks of using Today.
 - ✔ **4 Dec 2026: Labelboard is mainly the owner's own tool now.** Labels that depend on *what a thread is about*
   (Portfolio vs VC relationships vs a colleagues column) can't be Gmail filters: a filter only sees addresses. Next
   session builds a Claude artifact for those, living beside the Apps Script app (brief: *Daily triage
@@ -37,6 +41,7 @@ inside an item is marked ✔ or ❓ with a date, never left in prose. When an it
 | 6 | A stranger's first hour | 🟢 | estimate then resume, the storage wall, see a finished board first, smaller paste path, guide fixes |
 | 7 | Landing page | 🔵 | the hosted demo, the first-run link to it, two more presets |
 | 8 | Sorting by hand | 🔵 | column menu, multi-select, why this thread is here, merge and split on the board |
+| 9 | A daily desk | ✅ Done 27 Dec | Today, the morning note, a calmer board (taken ahead of 6 to 8: nobody opened the app) |
 
 ✔ 28 Oct: every session ends with the *Live checks still owed* of the areas it touched, on the real account.
 
@@ -52,7 +57,7 @@ Later; the landing page is session 7 (28 Oct).
 | See a finished board first | First read | 🟢 Now | S | 6, 7 | the permissions in 6, the demo link in 7 |
 | Smaller paste path | Install | 🟢 Now | S | 6 | |
 | Guide fixes | Install | 🟢 Now | S | 6 | needs the fresh-account install walk |
-| Landing page with the demo | Integrations | 🔵 Next | M | 7 | ✔ Later → Next (28 Oct) |
+| Landing page with the demo | Integrations | 🔵 Next | M | 7 | ✔ Later → Next (28 Oct); the page exists, needs a home |
 | More presets | Integrations | 🔵 Next | S each | 7 | ✔ two first, `freelancer` and `household` (28 Oct) |
 | Merge and split on the board | First sort | 🔵 Next | M | 8 | ✔ no drop-on-card merge |
 | Column menu | First sort | 🔵 Next | S | 8 | |
@@ -212,6 +217,11 @@ Later; the landing page is session 7 (28 Oct).
   Settings → Ask an AI; after every load the board places what Claude filled in (`rules.js sheetRows`/
   `sheetAnswers`, `mergeReview`) and writes the brief again (`Code.js claudeSheet`). One new scope, `drive.file`.
   The skill's step 0. Why and how: `ARCHITECTURE.md` → Security.
+- ✅ 27 Dec, unreleased: **Today**, a list you can finish, with *Reply in Gmail*, *Done* and *Later* (the first thing Labelboard
+  changes in Gmail outside an Apply, each with an Undo), who owes you an answer, automated mail to archive; the opt-in
+  morning note; a board with two to three times the cards on screen; the demo as a page. `insights.js desk`/`owed`/`sweep`/`news`,
+  `Sync.js actOn`, `Code.js actThreads`/`runNote_`, `note.js`; tested on a fake Gmail (`test/server.test.mjs`), not live yet.
+  Why and how: `ARCHITECTURE.md` → Today, The morning note.
 
 Latest build v0.0.34 (`package.json`).
 
@@ -308,9 +318,9 @@ reads and applies (Done, 28 Oct).
 
 - **Mail you never read** · 🔵 Next · S · ✔ 28 Oct. One list of the cards whose mail you leave unread
   (the test `rules.js actionHint` already runs per card: mostly machine senders, most of it unread), as
-  a door on Home, with one button that sets *archive 3 days after it arrives* on each of those cards.
+  a box on Today, with one button that sets *archive 3 days after it arrives* on each of those cards.
 - **What it did on its own** · 🔵 Next · M · ✔ 28 Oct. With reads, applies, archiving and colleague
-  labels automatic, Home says what they did since you last looked: reads, applies (threads), archived
+  labels automatic, Today says what they did since you last looked: reads, applies (threads), archived
   after N days, colleague labels added and taken off. Needs a small capped run log on the server
   (archiving later already keeps 14 days); counts only, no mail.
 
@@ -322,9 +332,9 @@ reads and applies (Done, 28 Oct).
 - **More presets** · 🔵 Next · S each · session 7 · ✔ two first (28 Oct). `freelancer` and `household`
   with the landing page; `job-search`, `small-shop` if asked. Each in `presets/` with a line in the
   README. A preset is a JSON file; the first-run screen already lists them.
-- **Landing page with the demo** · 🔵 Next · M · session 7 · ✔ Later → Next (28 Oct). A `dev/build.mjs --static <demo dir>` target inlines
-  the demo state with a no-op adapter into one HTML file; the README and the first-run screen link to
-  it. The demo data exists.
+- **Landing page with the demo** · 🔵 Next · M · session 7 · ✔ Later → Next (28 Oct). The page exists (✅ 27 Dec: `node dev/serve.mjs
+  <demo dir> --out <folder>`, every action works in memory); left: a public home for it, and links from the README and
+  the first-run screen.
 - **Browser extension or Claude in Chrome** · ⚪ Later · L. An extension needs the Chrome Web Store and
   access to mail.google.com, a bigger trust ask than the app itself. Claude in Chrome can't drive the
   deployed board (a cross-origin iframe) and would read Gmail screen by screen. Only if the AI brief
@@ -376,6 +386,9 @@ On the real account, before touching that area.
 - [x] The daily triage page on claude.ai (4 Dec): 28 threads read with their labels, Claude 7 s for one call,
   one thread moved (a second board label off, the right one kept, still in the inbox, checked in Gmail).
 - [ ] The daily triage page: a correction reaching the Sheet live (offline harness only so far).
+- [ ] Today, *Done* on a thread that got a new message after the read: it stays and says so; and how long a click takes, now that
+  each one asks Gmail's change log first.
+- [ ] Closing the tab right after *Done* asks first, inside Google's frame too (the browser may not show it there).
 - [ ] *Read mail again* on the live board (now reads the last 30 days too), then Flow and a second re-read.
 - [ ] Move a labelled card, Review, Apply: re-sort removing a label was never seen live.
 - [ ] The re-read without Gmail's change log (last read about a week old).
@@ -406,6 +419,12 @@ On the real account, before touching that area.
 - [ ] Opening the deployed board with a read over an hour old (preview only so far, with a stand-in read):
   "Reading what changed…" in the header, Review and *Read mail again* wait, then "Caught up"; and while *Runs
   on its own* is reading at that moment, the board keeps the last read and says why.
+- [ ] **Today on the real account** (a fake Gmail and the preview only so far): *Done*, *Archive all* and *Undo* reach Gmail and
+  survive a reload; answer a thread in Gmail, come back, and it crosses itself off; the ranking and the "asks you
+  something" reasons look right for your mail; a *Later* comes back on its day.
+  The first read after the update fetches archived threads where you wrote last once more: it finishes, and *You're waiting for* fills in.
+- [ ] **The morning note**: it arrives unread at the hour you picked, isn't in Sent, its links and *Open Today* work, the next one
+  replaces it, and it never shows on the board or on Today.
 - [ ] Priorities on the real account: a hidden thread stays hidden after a reload and on the other machine,
   comes back with a new message; the colleagues count looks right for your mailbox.
 

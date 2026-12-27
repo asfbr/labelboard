@@ -944,9 +944,13 @@ var LabelboardRules = (function () {
       return o;
     }).filter(function (e) { return e.threadIds.length; });
   }
-  // A short fingerprint of the settings an Apply sent: view picks (ui) and one-shot hand-backs and restores left out.
+  // A short fingerprint of the settings an Apply sent: view picks (ui), the morning note and one-shot hand-backs and restores left out.
   function settingsKey(config) {
-    var s = JSON.stringify(config, function (k, v) { return this === config && (k === 'ui' || k === 'release' || k === 'restoreFilters' || k === 'claude') ? undefined : v; }), x = 5381;
+    var s = JSON.stringify(config, function (k, v) {
+      if (this !== config) return v;
+      if (k === 'auto' && v) { v = Object.assign({}, v); delete v.note; delete v.hour; delete v.tz; return Object.keys(v).length ? v : undefined; }
+      return k === 'ui' || k === 'release' || k === 'restoreFilters' || k === 'claude' ? undefined : v;
+    }), x = 5381;
     for (var i = 0; i < s.length; i++) x = (x * 33 + s.charCodeAt(i)) >>> 0;
     return x.toString(36) + '.' + s.length;
   }
@@ -1291,8 +1295,16 @@ var LabelboardRules = (function () {
     return { minutes: min, text: text, stale: min > 60 };
   }
 
+  // Does it ask for something? A question mark or a plain request, in the last message's snippet, or in the subject of a
+  // first message (a reply keeps the old subject). Mail outside the inbox keeps only the answer (`ask`, Sync.js splitWindow).
+  var ASKS = /\?|\b(let me know|could you|can you|would you|please (confirm|review|send|sign|approve|advise)|me avis[ae]|poderia|consegue|pode (me )?(enviar|confirmar|mandar|revisar|assinar))\b/i;
+  function asks(t) {
+    if (t.ask != null) return !!t.ask;
+    return ASKS.test((String(t.snippet || '') + ' ' + ((t.count || 1) > 1 ? '' : t.subject || '')).replace(/https?:\S+/g, ''));
+  }
+
   return {
-    addr: addr, domainOf: domainOf, addrMatches: addrMatches, phraseIn: phraseIn,
+    addr: addr, domainOf: domainOf, addrMatches: addrMatches, phraseIn: phraseIn, asks: asks,
     labelMapOf: labelMapOf, bucketOfLabel: bucketOfLabel, bucketById: bucketById, labelName: labelName, allCards: allCards,
     PALETTE: PALETTE, rgbOf: rgbOf, paletteIndex: paletteIndex, shadeOf: shadeOf, labelColor: labelColor, parseQuery: parseQuery, gmailFilters: gmailFilters, readAge: readAge,
     termMatches: termMatches, termQuery: termQuery, chunkQueries: chunkQueries,

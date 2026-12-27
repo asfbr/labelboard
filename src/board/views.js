@@ -3,7 +3,7 @@
 window.LabelboardViews = function (ctx) {
   'use strict';
   var S = ctx.S, I = window.LabelboardInsights, R = window.LabelboardRules, $ = ctx.$, h = ctx.h, fmt = ctx.fmt, plural = ctx.plural;
-  var NAMES = { home: 'Home', board: 'Board', gmail: 'Gmail', inbox: 'Inbox', priorities: 'Priorities' };
+  var NAMES = { home: 'Today', board: 'Board', gmail: 'Gmail', inbox: 'Inbox', priorities: 'Priorities' };
   var tips = {}, tipSeq = 0; // tooltip HTML by id, rebuilt on every render
   var colorOf = function (id) { var b = ctx.bucket(id); return ctx.bandOf(b) || (b && b.id !== 'unsorted' ? 'var(--muted)' : 'var(--hatch)'); }; // as the rack
   var nameOf = function (id) { var b = ctx.bucket(id); return b ? b.name : id; };
@@ -115,7 +115,6 @@ window.LabelboardViews = function (ctx) {
     if (!f || !f.total) { el.hidden = true; return; }
     tips = {}; tipSeq = 0; hideTip();
     el.hidden = false; el.classList.toggle('open', !!p.open);
-    if (document.body.dataset.view === 'board') $('rack').classList.toggle('compact', !!p.open); // room for the flow
     el.style.height = p.open ? paneH(p.h || window.innerHeight * 0.45) + 'px' : '';
     var bar = function (list, after) {
       return '<div class="pane-bar">' + list.map(function (n) {
@@ -300,7 +299,7 @@ window.LabelboardViews = function (ctx) {
     var list = p.waiting.filter(function (w) { return hit(w.title) || hit(w.t.from) || hit(w.t.subject); });
     var mins = p.waiting.length * pace, hours = mins / 60, old = S.snapshot.threads.filter(function (t) { return !t.msgs; }).length;
     var A = [['week', 'This week'], ['month', 'This month'], ['quarter', '1–3 months'], ['older', 'Older']], amax = Math.max.apply(null, A.map(function (a) { return p.ages[a[0]]; }).concat(1));
-    return head('Priorities', 'What in your inbox waits on you: threads from people where the last message is theirs, most pressing first (starred, marked important by Gmail, in a column for what mail is about, waiting longest).') +
+    return head('Priorities', 'What in your inbox waits on you: threads from people where the last message is theirs, most pressing first: what you starred, what asks you something, who wrote again. Recent mail comes before old.') +
       kpis([{ n: fmt(p.waiting.length), l: 'from people, waiting on your answer', accent: true }, { n: fmt(p.recent.week), l: 'active in the last 7 days' },
         { n: pct(p.answered, p.people), l: 'of threads from people are answered' }, { n: fmt(p.machineStays), l: 'automated, still in your inbox after sorting' }]) +
       '<div class="pr-grid"><div><h3 class="v-h">Time to clear</h3><p class="pr-time"><b>' + (hours >= 1 ? (Math.round(hours * 10) / 10) + ' hours' : Math.round(mins) + ' minutes') + '</b> to go through ' + plural(p.waiting.length, 'thread') +
@@ -318,7 +317,8 @@ window.LabelboardViews = function (ctx) {
         return '<li><a href="' + h(ctx.threadUrl(t.id)) + '" target="_blank" rel="noopener" class="pr-row">' +
           '<span class="pr-subj">' + (star ? '<span class="star" aria-label="Starred">★</span> ' : '') + h(t.subject || '(no subject)') + '</span>' +
           '<span class="pr-meta"><span class="dot" style="background:' + colorOf(w.bucket) + '"></span>' + h(w.title || nameOf(w.bucket)) + ' · ' + h(t.fromName || t.from) + ' · ' + h(ago(w.days)) + '</span></a>' +
-          '<button type="button" class="pr-hide" data-hide="' + h(t.id) + '" data-date="' + h(t.date) + '" title="Hide it until a new message comes in" aria-label="' + h('Hide ' + (t.subject || 'this thread')) + '">Hide</button></li>';
+          '<span class="pr-do"><button type="button" class="pr-hide" data-done="' + h(t.id) + '" title="Archives it and marks it read" aria-label="' + h('Done: ' + (t.subject || 'this thread')) + '">Done</button>' +
+          '<button type="button" class="pr-hide" data-hide="' + h(t.id) + '" data-date="' + h(t.date) + '" title="Hide it until a new message comes in" aria-label="' + h('Hide ' + (t.subject || 'this thread')) + '">Hide</button></span></li>';
       }).join('') + '</ol>' + (list.length > 40 ? '<p class="note">Showing 40 of ' + fmt(list.length) + '. Find a sender above to narrow it.</p>' : '') + '</div></div>' +
       '<p class="note">These counts cover your inbox. A thread waits on you when its last message is someone else\'s' +
       (old ? '; for ' + plural(old, 'thread') + ' read before Labelboard kept each message\'s time, any message of yours in it counts as an answer' : '') + '.</p>' + repliesHtml();
@@ -374,10 +374,10 @@ window.LabelboardViews = function (ctx) {
     var cl = $('pr-colleagues'); if (cl) cl.onchange = function () { if (this.checked) ctx.ui().colleaguesOut = true; else delete ctx.ui().colleaguesOut; ctx.save(); render('priorities'); $('pr-colleagues').focus(); };
     var un = $('pr-unhide'); if (un) un.onclick = function () { delete ctx.ui().hidden; ctx.save(); render('priorities'); };
     var st = $('pr-start'); if (st) st.onclick = function (e) {
-      var b = e.target.closest('[data-hide]'); if (!b) return;
-      var i = Array.prototype.indexOf.call(this.children, b.parentNode), u = ctx.ui();
-      (u.hidden = u.hidden || {})[b.dataset.hide] = b.dataset.date; ctx.save(); render('priorities');
-      var next = document.querySelectorAll('#pr-start .pr-hide'), go = next[Math.min(i, next.length - 1)] || $('pr-unhide'); if (go) go.focus(); // keep the keyboard where it was
+      var b = e.target.closest('[data-hide],[data-done]'); if (!b) return;
+      var i = Array.prototype.indexOf.call(this.children, b.closest('li')), u = ctx.ui();
+      if (b.dataset.done) ctx.done(S.byId[b.dataset.done]); else { (u.hidden = u.hidden || {})[b.dataset.hide] = b.dataset.date; ctx.save(); render('priorities'); }
+      var next = document.querySelectorAll('#pr-start [data-' + (b.dataset.done ? 'done' : 'hide') + ']'), go = next[Math.min(i, next.length - 1)] || $('pr-unhide'); if (go) go.focus(); // keep the keyboard where it was
     };
     var el = $('pr-pace'); if (!el) return;
     el.onchange = function () { var v = Number(this.value); if (v > 0) { ctx.ui().pace = v; ctx.save(); render('priorities'); $('pr-pace').focus(); } };

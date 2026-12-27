@@ -1,4 +1,5 @@
 // Local preview of the board on a snapshot. Usage: node dev/serve.mjs [dataDir] [port]
+// or node dev/serve.mjs <dataDir> --out <folder>: the clickable demo as files (index.html + demo.json), for the made-up mailbox only.
 // dataDir holds snapshot.json, config.json and optional seed/*.json (default ~/.labelboard, or the
 // pre-rename ~/.mailboard while that is the only one there).
 import http from 'node:http';
@@ -12,7 +13,7 @@ const Sync = createRequire(import.meta.url)('../src/server/Sync.js');
 const home = (d) => path.join(os.homedir(), d);
 const dataDir = process.argv[2] || (!fs.existsSync(home('.labelboard')) && fs.existsSync(home('.mailboard')) ? home('.mailboard') : home('.labelboard'));
 if (dataDir === home('.mailboard')) console.log('Using ~/.mailboard: rename it to ~/.labelboard');
-const port = Number(process.argv[3] || 8765);
+const outDir = process.argv[3] === '--out' ? process.argv[4] : null, port = Number(!outDir && process.argv[3] || 8765);
 const json = (f) => JSON.parse(fs.readFileSync(path.join(dataDir, f), 'utf8'));
 
 // Your Gmail filters as the server would report them, from existing_filters.json ({criteria, add[], remove[]},
@@ -72,10 +73,37 @@ function undo({ kind, keep = [] }) {
   return { done: true, summary };
 }
 
+// Today in the preview: the server's own patch on the files. A demo thread you opened comes back answered; a real snapshot can't know.
+const recentOr = () => (has('recent.json') ? json('recent.json') : null);
+function save({ snapshot, recent }) { put('snapshot.json', snapshot); if (recent) put('recent.json', recent); }
+function act(ops) { const ok = Sync.actOps(ops); if (!ok) throw new Error('Labelboard: Today only archives, marks as read and stars. Nothing changed.'); save(Sync.actOn(json('snapshot.json'), recentOr(), ok)); return {}; }
+function check(ids) {
+  const snap = json('snapshot.json'), recent = recentOr(), now = Math.round(Date.now() / 1000);
+  const threads = snap.threads.concat(recent ? recent.threads : []).filter((t) => ids.includes(t.id))
+    .map((t) => (snap.source === 'demo' ? { ...t, date: new Date(now * 1000).toISOString(), count: t.count + 1, msgs: (t.msgs || []).concat([[now, 1]]), snippet: 'Thanks, that works for me.', labels: [...new Set(t.labels.concat('SENT'))].filter((l) => l !== 'UNREAD') } : t));
+  save(Sync.patchThreads(snap, recent, threads, [])); return { threads, gone: [] };
+}
+
 function seeds() {
   const dir = path.join(dataDir, 'seed');
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir).filter((f) => f.endsWith('.json')).flatMap((f) => json(path.join('seed', f)));
+}
+
+const or = (f) => (has(f) ? json(f) : null); // an empty folder is a first run
+function state() {
+  return { mode: 'preview', snapshot: or('snapshot.json') || { threads: [] }, config: or('config.json') || { ...JSON.parse(fs.readFileSync(new URL('../presets/basic.json', import.meta.url), 'utf8')), cards: {} },
+    seeds: seeds(), gmail: gmail(), recent: or('recent.json'), record: or('record.json'), claudeSheet: has('claude-sheet.json') ? 'claude-sheet.json' : null }; // recent: the 30-day window's archived threads
+}
+
+// The demo as files: refused for anything but dev/demo.mjs's mailbox, so real mail never ends up on a page.
+if (outDir) {
+  const st = state(); if (st.snapshot.source !== 'demo') { console.error('Only the made-up mailbox (node dev/demo.mjs) can be written as a page.'); process.exit(1); }
+  const about = 'Clickable demo of Labelboard on a made-up mailbox: a list of who to answer today, a drag-and-drop board that sorts senders into Gmail labels, and views of an inbox. Nothing is sent or kept; reload to start over.';
+  fs.mkdirSync(outDir, { recursive: true });
+  fs.writeFileSync(path.join(outDir, 'index.html'), boardHtml('demo').replace('</title>', () => `</title>\n<meta name="claude:search" content="${about}">`));
+  fs.writeFileSync(path.join(outDir, 'demo.json'), JSON.stringify({ ...st, counts: labelCounts() }));
+  console.log(`Demo written to ${outDir}`); process.exit(0);
 }
 
 // Only this machine's own pages: a foreign Host (DNS rebinding) or a non-JSON POST (a form on another site) is refused.
@@ -89,10 +117,7 @@ http.createServer((req, res) => {
       return res.end(boardHtml('dev')); // rebuilt per request: edit and reload
     }
     if (req.url === '/api/state') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      const recent = fs.existsSync(path.join(dataDir, 'recent.json')) ? json('recent.json') : null; // the 30-day window's archived threads
-      return res.end(JSON.stringify({ mode: 'preview', snapshot: json('snapshot.json'), config: json('config.json'), seeds: seeds(), gmail: gmail(), recent, record: has('record.json') ? json('record.json') : null,
-        claudeSheet: has('claude-sheet.json') ? 'claude-sheet.json' : null }));
+      res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(state()));
     }
     // The Sheet for Claude, as Code.js claudeSheet does it: hand back the Cards tab as it was, write the new rows.
     if (req.url === '/api/claude-sheet' && req.method === 'POST') {
@@ -100,6 +125,15 @@ http.createServer((req, res) => {
       req.on('data', (c) => { body += c; });
       req.on('end', () => {
         try { const rows = JSON.parse(body), values = has('claude-sheet.json') ? json('claude-sheet.json').cards : []; put('claude-sheet.json', rows); res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ url: 'claude-sheet.json', values })); }
+        catch (e) { res.writeHead(500, { 'Content-Type': 'text/plain' }); res.end(String(e && e.message || e)); }
+      });
+      return;
+    }
+    if ((req.url === '/api/act' || req.url === '/api/check') && req.method === 'POST') {
+      let body = '';
+      req.on('data', (c) => { body += c; });
+      req.on('end', () => {
+        try { const out = (req.url === '/api/act' ? act : check)(JSON.parse(body)); res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(out)); }
         catch (e) { res.writeHead(500, { 'Content-Type': 'text/plain' }); res.end(String(e && e.message || e)); }
       });
       return;

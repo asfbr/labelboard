@@ -12,7 +12,7 @@ window.LabelboardSettings = function (B) {
   var COUNT = { topics: 'topics', processes: 'processes', subjects: 'patterns', groups: 'aliases' }; // nav counts, from these config lists
   var ONE = { topics: 'topic', processes: 'process', subjects: 'subject rule' };
   // openIt: the one open row of a list ('topics:2'); find: the list's search text
-  var cur = 'columns', openCol = null, openIt = null, find = '', delAsk = null, opener = null;
+  var cur = 'columns', openCol = null, openIt = null, find = '', delAsk = null, opener = null, seeNote = false;
   var ICON = {
     chev: '<svg class="st-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
     xs: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -152,15 +152,16 @@ window.LabelboardSettings = function (B) {
       chips('tuning', null, 'subjectStopNames', 'Words that look like a topic in subjects but aren\'t', S.config.subjectStopNames, 'A topic named like a common word gets mail it shouldn\'t: add the word here.', 'Board');
   }
   function lookHtml() {
-    var u = B.ui(), FIRST = { theme: 'system', density: 'roomy', home: 'now', open: 'home' }, pick = function (k, v, label) {
+    var u = B.ui(), FIRST = { theme: 'system', density: 'roomy', home: 'now', open: 'home', daySize: '7' }, pick = function (k, v, label) {
       return '<button type="button" class="st-pick" data-act="look" data-k="' + k + '" data-v="' + v + '" aria-pressed="' + ((u[k] || FIRST[k]) === v) + '">' + label + '</button>';
     };
     return '<div class="field">Theme<div class="st-picks" role="group" aria-label="Theme">' + pick('theme', 'system', 'Like my system') + pick('theme', 'light', 'Light') + pick('theme', 'dark', 'Dark') + '</div></div>' +
       '<div class="field">Cards<div class="st-picks" role="group" aria-label="Cards">' + pick('density', 'roomy', 'Roomy') + pick('density', 'compact', 'Compact') + '</div>' +
       '<span class="hint-s">Compact cards keep the title, count and sub-label.</span></div>' +
-      '<div class="field">Home<div class="st-picks" role="group" aria-label="Home">' + pick('home', 'now', 'What now') + pick('home', 'gallery', 'Gallery') + pick('home', 'tags', 'Labels') + '</div>' +
-      '<span class="hint-s">What now puts the next step first. Gallery shows a tile per view, Labels a tag per column.</span></div>' +
-      '<div class="field">Labelboard opens on<div class="st-picks" role="group" aria-label="Labelboard opens on">' + pick('open', 'home', 'Home') + pick('open', 'board', 'The board') + pick('open', 'last', 'Where I left off') + '</div></div>';
+      '<div class="field">Threads on today\'s list<div class="st-picks" role="group" aria-label="Threads on today\'s list">' + pick('daySize', '5', '5') + pick('daySize', '7', '7') + pick('daySize', '10', '10') + pick('daySize', '15', '15') + '</div></div>' +
+      '<div class="field">First tab<div class="st-picks" role="group" aria-label="First tab">' + pick('home', 'now', 'Today') + pick('home', 'gallery', 'Gallery') + pick('home', 'tags', 'Labels') + '</div>' +
+      '<span class="hint-s">Today lists who to answer first. Gallery shows a tile per view, Labels a tag per column.</span></div>' +
+      '<div class="field">Labelboard opens on<div class="st-picks" role="group" aria-label="Labelboard opens on">' + pick('open', 'home', 'The first tab') + pick('open', 'board', 'The board') + pick('open', 'last', 'Where I left off') + '</div></div>';
   }
   // Labels you already use vote for a column. A column's own label always counts; map the rest here
   // (config.labelMap, by top-level label; null switches a column's own label off).
@@ -192,7 +193,7 @@ window.LabelboardSettings = function (B) {
       '<div class="plan-actions"><button class="btn" type="button" data-act="import">Import a file…</button></div>' +
       '<h3 class="rv-h">Export</h3><p class="note">Everything on this page plus where you placed each card, as one file you can import on another account, keep as a backup, or hand to Claude so its review starts from your choices.</p>' +
       '<div class="plan-actions"><button class="btn" type="button" data-act="export">Export settings</button></div>' +
-      (S.canUndo && S.snapshot.threads.length ? '<h3 class="rv-h">Start over</h3><p class="note">Takes every label and filter Labelboard made out of Gmail and hands back filters you adopted. You see what goes back before anything changes.</p>' +
+      (S.canUndo && (S.snapshot.threads.length || S.snapshot.historyId) ? '<h3 class="rv-h">Start over</h3><p class="note">Takes every label and filter Labelboard made out of Gmail and hands back filters you adopted. You see what goes back before anything changes.</p>' +
         '<div class="plan-actions"><button class="btn danger" type="button" data-act="remove-all">Remove everything Labelboard made…</button></div>' : '');
   }
   // The AI brief: one file for whichever AI you pick, and its answer pasted back (a review, as importFile takes it).
@@ -205,10 +206,20 @@ window.LabelboardSettings = function (B) {
       (!log.apply ? '' : log.apply.applied ? '; applied ' + log.apply.applied : log.apply.nothing ? '; nothing new to apply' : log.apply.waits === 'settings' ? '; nothing applied: you have changes to review first' : log.apply.waits === 'time' ? '; nothing applied: no time left in that hour, the next read tries again' : '; nothing applied: the last Apply stopped, finish it in Review') + '.';
     return '<p class="note">Always, board open or not: Gmail runs your filters on new mail' + (later ? ', and Labelboard checks your inbox every hour for mail that leaves it later (' + plural(later, 'column or card', 'columns and cards') + ')' : '') +
       (who ? (later ? ' and' : ', and Labelboard checks every hour') + ' for colleague mail to label (Gmail filters can\'t tell who else is on a thread)' : '') + '.</p>' +
+      sw('note', '<b>Morning note.</b> Each weekday, today\'s list as one message in your inbox: who to answer first, who owes you an answer, what came in. Labelboard writes it into your mailbox; nothing is sent, and the next one replaces it.') + noteHtml(a, g.note, ago) +
       sw('read', 'Read what changed every 6 hours: the same metadata as <i>Read mail again</i>, never bodies, and nothing changes in Gmail. Never a first read.') +
       sw('apply', 'Then apply what the rules placed on their own: filters for new senders a rule put in a column, and labels on new inbox mail. Only when nothing of yours waits for Review (your settings are the ones you last applied). It never moves or takes off a label and never touches yours; each run is an Apply you can undo in Review.', !a.read) +
       (last ? '<p class="note">' + h(last) + '</p>' : '') +
       (S.mode === 'apps-script' ? '' : '<p class="note">This runs only in your Apps Script, not in this preview.</p>');
+  }
+  // The morning note: its hour, how the last one went, and what today's would say (note.js, the text the server writes).
+  function noteHtml(a, log, ago) {
+    var N = window.LabelboardNote, at = N.hourOf(a), said = !log || !log.at ? '' : log.error ? 'The note ' + ago(log.at) + ' didn\'t go in: ' + log.error : 'Last note ' + ago(log.at) + '.';
+    var hours = [5, 6, 7, 8, 9, 10].map(function (n) { return opt(String(n), n + ' am', String(at)); }).join('');
+    return '<div class="st-note">' + (a.note ? '<label class="field">From<select ' + 'data-sec="auto" data-f="hour">' + hours + '</select><span class="hint-s">It comes within the hour after that, ' + h((a.tz || 'your time zone').replace(/_/g, ' ')) + '.' + (said ? ' ' + h(said) : '') + '</span></label>' : '') +
+      '<button type="button" class="btn small" data-act="note-see">' + (seeNote ? 'Hide today\'s note' : 'See today\'s note') + '</button>' +
+      (seeNote ? '<iframe class="st-note-see" title="Today\'s note" sandbox="allow-popups" srcdoc="' + h(N.compose({ snapshot: S.snapshot, recent: S.recent, config: S.config, seeds: S.seeds, now: Date.now(),
+        dateText: new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }), url: S.gmail && S.gmail.url || '' }).html) + '"></iframe>' : '') + '</div>';
   }
   // The Sheet for Claude: on, the board keeps one Google Sheet of the brief after every read and places what Claude fills in (app.js claudeSync).
   function sheetHtml() {
@@ -339,7 +350,11 @@ window.LabelboardSettings = function (B) {
       changed();
     },
     auto: function (el, f) {
-      var a = S.config.auto = S.config.auto || {}; a[f] = el.checked; if (!a.read) a.apply = false;
+      var a = S.config.auto = S.config.auto || {};
+      if (f === 'hour') { a.hour = Number(el.value); return changed('The note comes from ' + el.value + ' am, weekdays.'); }
+      a[f] = el.checked;
+      if (f === 'note') { if (a.note) a.tz = Intl.DateTimeFormat().resolvedOptions().timeZone; return changed(a.note ? 'The morning note is on: weekdays from ' + window.LabelboardNote.hourOf(a) + ' am.' : 'The morning note is off.'); }
+      if (!a.read) a.apply = false;
       changed(f === 'read' ? (el.checked ? 'Labelboard reads what changed every 6 hours.' : 'Reading on its own is off.') : el.checked ? 'After a read on its own, Labelboard applies what the rules placed.' : 'Applying on its own is off.');
     },
     you: function (el, f) { S.config[f] = lower(parse(el.value, true)); changed(); },
@@ -493,7 +508,7 @@ window.LabelboardSettings = function (B) {
       '<p>Each column becomes a Gmail label. You can rename, add or remove columns any time in Settings.</p>' +
       '<div class="presets" role="group" aria-label="Starting board">' + Object.keys(P).map(function (k) { return presetHtml(k, P[k], k === on); }).join('') + '</div>' +
       '<p class="step">2 · Your mail</p><h2>Read your inbox</h2>' +
-      '<p>Labelboard reads who wrote, who was copied, the subject and the labels of each thread in your inbox, and of the last 30 days of mail that left it (archived by you or by a filter), so what skips your inbox shows too. It never opens message bodies, and nothing changes in Gmail until you review and apply.</p>' +
+      '<p>Labelboard reads who wrote, who was copied, the subject and the labels of each thread in your inbox, and of the last 30 days of mail that left it (archived by you or by a filter), so what skips your inbox shows too. It never opens message bodies, and nothing changes in Gmail until you tell it to.</p>' +
       '<button class="btn primary" type="button" id="first-scan"' + (canRead ? '' : ' disabled') + '>Read my mail</button>' +
       (canRead ? '' : '<p class="note">The preview reads a snapshot from this computer: ask Claude to refresh it.</p>') + '</div>';
     el.querySelectorAll('.preset').forEach(function (b) {
@@ -540,7 +555,12 @@ window.LabelboardSettings = function (B) {
     if (a === 'col-open') { openCol = openCol === id ? null : id; delAsk = null; return draw(); }
     if (a === 'it-open') { var it = el.closest('[data-it]').dataset.it; openIt = openIt === it ? null : it; return draw(); }
     if (a === 'chip-x') { var inp = el.closest('.chips').querySelector('.chip-in'), v = el.parentNode.dataset.v; inp.focus(); return putChips(inp, chipList(inp).filter(function (x) { return x !== v; })); }
-    if (a === 'look') { B.ui()[el.dataset.k] = el.dataset.v; B.applyUi(); B.save(); if (el.dataset.k === 'home') B.render(); return draw(); }
+    if (a === 'look') {
+      var ui = B.ui(), k = el.dataset.k; ui[k] = el.dataset.v;
+      if (k === 'daySize' && ui.day && !Object.keys(ui.day.done || {}).length) delete ui.day; // nothing crossed off yet: today's list is made again at the new length
+      B.applyUi(); B.save(); if (k === 'home' || k === 'daySize') B.render(); return draw();
+    }
+    if (a === 'note-see') { seeNote = !seeNote; draw(); return $('st-body').querySelector('[data-act="note-see"]').focus(); }
     if (a === 'remove-all') { close(); return B.openUndo('all'); }
     if (a === 'col-up' || a === 'col-down') return moveColumn(id, a === 'col-up' ? -1 : 1);
     if (a === 'col-add') { addColumn(); return draw(); }

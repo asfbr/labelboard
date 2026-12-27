@@ -1,6 +1,6 @@
 # Labelboard
 
-Gmail inbox sorter: a drag-and-drop board of rule cards that becomes Gmail labels + filters. Runs as
+Gmail inbox sorter: a daily list of who to answer (Today) over a drag-and-drop board of rule cards that becomes Gmail labels + filters. Runs as
 the user's own Apps Script web app. A product for any Gmail user (see `docs/ROADMAP.md`). Name, mark
 and voice for UI strings: `docs/BRAND.md`. Formerly mailboard (renamed Oct 2026).
 
@@ -8,12 +8,14 @@ and voice for UI strings: `docs/BRAND.md`. Formerly mailboard (renamed Oct 2026)
 - `src/rules.js` — the rule engine, the **only** place rules live. Pure ES5-style JS, no DOM, no Apps
   Script APIs: it runs in Node tests, the board and the server.
 - `src/insights.js` — pure numbers and layouts for the views (the Gmail tab's flow, packing, priorities), Node-tested.
+- `src/note.js` — pure: the morning note (what it says, when it is due, the message). Same numbers as Today.
 - `src/labels.js` — pure: Gmail's labels against the board (the board's, left over, yours), colours,
   hand-over, merges and leftover moves, lookalike colours. Node-tested; the Gmail tab is `board/gmail-view.js`.
 - `src/board/` — the board UI (`index.html`, `style.css`, `app.js`, `settings.js` for Settings, first
   run, import/export, `views.js` for Inbox, Priorities and the pane, `triage.js` for one card at a
-  time, `home.js` for Home). Talks to a backend only through
-  `window.LabelboardAPI` (`adapter-gas.js` for Apps Script, `adapter-dev.js` for the local preview).
+  time, `today.js` for Today, `home.js` for the first tab's other looks). Talks to a backend only through
+  `window.LabelboardAPI` (`adapter-gas.js` for Apps Script, `adapter-dev.js` for the local preview, `adapter-demo.js` for
+  the demo page, in memory).
 - `src/server/` — Apps Script (`Code.js`, `appsscript.json`): scan, storage, apply. `Sync.js` holds its
   pure parts (quota pacing, read diff, bulk apply, filter ownership/drift, the apply record and undo): Node-tested, and inlined into
   the board too so Review diffs filters with the server's own code.
@@ -29,7 +31,8 @@ and voice for UI strings: `docs/BRAND.md`. Formerly mailboard (renamed Oct 2026)
   single HTML file). No bundler, no npm dependencies; keep it that way unless a session decides otherwise.
 
 ## Commands (PowerShell)
-- `npm test` — rule engine, sync, views and demo tests (Node built-in runner).
+- `npm test` — rule engine, sync, views, server (`Code.js` on a fake Gmail) and demo tests (Node built-in runner).
+- `node dev/serve.mjs <demo dir> --out <folder>` — the clickable demo as a page (refuses anything but the made-up mailbox).
 - `node dev/demo.mjs <dir>` then `node dev/serve.mjs <dir> 8765` — the made-up mailbox (default dir
   `~/.labelboard-demo`, never in the repo). README screenshots (`docs/screenshots/`) come from it.
 - `node dev/review.mjs list|merge` — Claude's review: list cards you haven't placed, land a review file

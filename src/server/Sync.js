@@ -5,7 +5,7 @@ var LabelboardSync = (function () {
 
   // ---------- quota: 6,000 units/min per user (Gmail API), we aim for 90% ----------
   // Units per call, from developers.google.com/workspace/gmail/api/reference/quota (labels.patch is not listed: 5 assumed).
-  var COST = { getProfile: 1, historyList: 2, threadsGet: 40, threadsList: 10, messagesList: 5, threadsModify: 10, messagesModify: 5, batchModify: 50, labelsList: 1, labelsGet: 1, labelsCreate: 5, labelsPatch: 5, labelsDelete: 5, filtersList: 1, filtersCreate: 5, filtersDelete: 5 };
+  var COST = { getProfile: 1, historyList: 2, threadsGet: 40, threadsList: 10, messagesList: 5, threadsModify: 10, messagesModify: 5, batchModify: 50, labelsList: 1, labelsGet: 1, labelsCreate: 5, labelsPatch: 5, labelsDelete: 5, filtersList: 1, filtersCreate: 5, filtersDelete: 5, messagesInsert: 25, messagesTrash: 5 };
   // Token bucket: refills RATE units/s up to BURST, so any 60 s window spends at most BURST + 60·RATE
   // (400 + 5,400 < 6,000). Its state is plain JSON that rides in the cursor between slices (why: docs/CLAUDE-PROSE.md).
   var RATE = 6000 * 0.9 / 60, BURST = 400;
@@ -112,10 +112,14 @@ var LabelboardSync = (function () {
       .sort(function (a, b) { return a[0] - b[0]; });
   }
   // Records read before timelines existed: those active since `since` (ISO) are fetched again once, so
-  // their replies count. d is diffInbox()'s result.
+  // their replies count. The same for mail outside the inbox read before `ask` was kept (splitWindow), where the last
+  // word is yours: Today's "You're waiting for N answers" needs it. d is diffInbox()'s result.
   function addTimelines(d, stored, since) {
     var need = {}, n = 0;
-    (stored || []).forEach(function (t) { if (!t.msgs && t.date >= since) { need[t.id] = 1; n++; } });
+    (stored || []).forEach(function (t) {
+      var m = t.msgs, old = !m || t.ask == null && t.snippet == null && m.length > 0 && !!m[m.length - 1][1];
+      if (old && t.date >= since) { need[t.id] = 1; n++; }
+    });
     if (!n) return d;
     var keep = [], fetch = d.fetch.slice();
     d.keep.forEach(function (id) { (need[id] ? fetch : keep).push(id); });
@@ -123,14 +127,55 @@ var LabelboardSync = (function () {
   }
   // The inbox listing decides what is the snapshot; the rest of the window is kept apart (blob `recent`),
   // without snippets. The board builds cards over both; counts, backfill and re-sort stay on the inbox.
-  function splitWindow(threads, inboxIds) {
+  // asks (rules.js asks): keeps one bit of the snippet before it goes, whether the last message asks for something.
+  function splitWindow(threads, inboxIds, asks) {
     var inbox = {}, out = { inbox: [], window: [] };
     inboxIds.forEach(function (id) { inbox[id] = 1; });
     threads.forEach(function (t) {
       if (inbox[t.id]) return out.inbox.push(t);
-      var w = Object.assign({}, t); delete w.snippet; out.window.push(w);
+      var w = Object.assign({}, t); if (asks && t.snippet != null) w.ask = asks(t) ? 1 : 0;
+      delete w.snippet; out.window.push(w);
     });
     return out;
+  }
+
+  // ---------- acting on threads from Today: archive, mark read, star, and the way back ----------
+  // ops: [{ ids, add, remove }]. Only these three labels: anything else is refused, so Today can never touch yours.
+  var ACT = /^(INBOX|UNREAD|STARRED)$/;
+  function actOps(ops) {
+    var ok = Array.isArray(ops) && ops.every(function (o) {
+      return o && Array.isArray(o.ids) && Array.isArray(o.add) && Array.isArray(o.remove) && o.add.concat(o.remove).every(function (l) { return ACT.test(l); }) &&
+        o.ids.every(function (id) { return /^[0-9a-zA-Z_-]+$/.test(id); });
+    });
+    return ok ? ops.filter(function (o) { return o.ids.length && o.add.length + o.remove.length; }) : null;
+  }
+  // The stored read with ops done: the server saves it, the board shows it before Gmail answers. A thread that loses
+  // INBOX moves to the window, one that gets it back returns. spare: records for ids neither holds (an undo with the
+  // window off). undo: the ops that put every thread back exactly as it was (an unread one unread, a read one read).
+  function actOn(snapshot, recent, ops, spare) {
+    var want = {}, inbox = [], out = [], back = {}, seen = {}, all = snapshot.threads.concat(recent ? recent.threads : []);
+    ops.forEach(function (o) { o.ids.forEach(function (id) { want[id] = o; }); });
+    all.forEach(function (t) { seen[t.id] = 1; });
+    all.concat((spare || []).filter(function (t) { return want[t.id] && !seen[t.id]; })).forEach(function (t, i) {
+      var o = want[t.id];
+      if (!o) return (i < snapshot.threads.length ? inbox : out).push(t);
+      var add = o.add.filter(function (l) { return t.labels.indexOf(l) < 0; }), rm = o.remove.filter(function (l) { return t.labels.indexOf(l) >= 0; }), key = rm.join() + '|' + add.join();
+      var n = Object.assign({}, t, { labels: t.labels.filter(function (l) { return rm.indexOf(l) < 0; }).concat(add) });
+      if (key !== '|') (back[key] = back[key] || { ids: [], add: rm, remove: add }).ids.push(t.id);
+      (n.labels.indexOf('INBOX') >= 0 ? inbox : out).push(n);
+    });
+    return Object.assign(put(snapshot, recent, inbox, out), { undo: Object.keys(back).map(function (k) { return back[k]; }) });
+  }
+  // Threads read again on their own (opened in Gmail from Today): the new records replace the stored ones, gone ones drop out.
+  function patchThreads(snapshot, recent, recs, gone) {
+    var drop = {}, not = function (t) { return !drop[t.id]; }, box = function (t) { return t.labels.indexOf('INBOX') >= 0; };
+    recs.forEach(function (t) { drop[t.id] = 1; }); (gone || []).forEach(function (id) { drop[id] = 1; });
+    return put(snapshot, recent, snapshot.threads.filter(not).concat(recs.filter(box)), (recent ? recent.threads.filter(not) : []).concat(recs.filter(function (t) { return !box(t); })));
+  }
+  // newest first, as a read leaves them; with the window off, mail outside the inbox isn't kept
+  function put(snapshot, recent, inbox, out) {
+    var byDate = function (a, z) { return String(z.date).localeCompare(String(a.date)); };
+    return { snapshot: Object.assign({}, snapshot, { threads: inbox.sort(byDate) }), recent: recent ? Object.assign({}, recent, { threads: out.sort(byDate) }) : recent };
   }
 
   // ---------- archiving later (rules.js laterRules, run hourly by Code.js runLater) ----------
@@ -432,7 +477,7 @@ var LabelboardSync = (function () {
   return {
     recordApply: recordApply, mergeRecord: mergeRecord, MOVE_CAP: MOVE_CAP, movedCount: movedCount, tooManyMoved: tooManyMoved, unmoveOps: unmoveOps, childrenFirst: childrenFirst, planUndo: planUndo, sinceQuery: sinceQuery, undoOps: undoOps, sinceMail: sinceMail, undoCounts: undoCounts, unrecorded: unrecorded,
     COST: COST, RATE: RATE, BURST: BURST, budgetWait: budgetWait, historyChanges: historyChanges, diffInbox: diffInbox, relabel: relabel, mergeInbox: mergeInbox, applyOps: applyOps,
-    WINDOW_DAYS: WINDOW_DAYS, INBOX_CAP: INBOX_CAP, tooBig: tooBig, windowQuery: windowQuery, windowShrink: windowShrink, timeline: timeline, addTimelines: addTimelines, splitWindow: splitWindow,
+    WINDOW_DAYS: WINDOW_DAYS, INBOX_CAP: INBOX_CAP, tooBig: tooBig, windowQuery: windowQuery, windowShrink: windowShrink, timeline: timeline, addTimelines: addTimelines, splitWindow: splitWindow, actOps: actOps, actOn: actOn, patchThreads: patchThreads,
     criteriaQuery: criteriaQuery, normFilter: normFilter, filterAction: filterAction, specKey: specKey, filterKey: filterKey, specOf: specOf, specOnly: specOnly, laterQueries: laterQueries, laterIds: laterIds,
     readOwned: readOwned, reconcile: reconcile, filterActions: filterActions, filterStatus: filterStatus, filterState: filterState,
   };

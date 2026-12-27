@@ -27,6 +27,10 @@ window.LabelboardAPI = (function () {
       return step(null);
     },
     windowOff: function () { return call('windowOff'); },
+    // Today: ops [{ ids, add, remove }] over INBOX, UNREAD, STARRED, 40 threads a call (today.js cuts them); { held, left, why }: what
+    // stayed put (actThreads). check: those threads read again, { threads, gone }
+    act: function (ops, seen) { return call('actThreads', JSON.stringify(ops), JSON.stringify(seen || null)).then(JSON.parse); },
+    check: function (ids) { return call('checkThreads', JSON.stringify(ids)).then(JSON.parse); },
     // the Sheet for Claude: writes rules.js sheetRows, returns { url, values } (the Cards tab as it was, Claude's answers in it)
     claudeSheet: function (rows) { return call('claudeSheet', JSON.stringify(rows)).then(JSON.parse); },
     claudeSheetOff: function () { return call('claudeSheetOff'); },

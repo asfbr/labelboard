@@ -248,3 +248,76 @@ test('strip: one bin per day up to today, everything older in the first', () => 
   assert.equal(b.length, 31);
   assert.deepEqual([b[30], b[28], b[0]], [{ n: 1, filter: 1 }, { n: 1, missed: 1 }, { n: 1, hand: 1 }]);
 });
+
+// ---------- Today ----------
+const secAgo = (d) => Math.round((NOW - d * 864e5) / 1000);
+// msgs: days ago per message, negative = yours
+const TH = (o) => ({ ...T({ from: o.from || 'ana@acme.com', subject: o.subject, labels: o.labels }), msgs: o.msgs.map((d) => [secAgo(Math.abs(d)), d < 0 ? 1 : 0]), date: daysAgo(Math.abs(o.msgs[o.msgs.length - 1])), count: o.msgs.length, dir: 1, ...o.more });
+const mailbox = (threads, recent) => ({ snap: { account: 'me@firm.com', generatedAt: daysAgo(0), threads }, recent: recent ? { threads: recent } : null });
+
+test('asks: a question or a request in the last message; the subject only of a first message; links do not count', () => {
+  const a = (snippet, o) => R.asks({ snippet, subject: 'Plan', count: 1, ...o });
+  assert.equal(a('Can we move it to Friday?'), true);
+  assert.equal(a('Please confirm by noon.'), true);
+  assert.equal(a('Você consegue me enviar hoje'), true);
+  assert.equal(a('Thanks, all good.'), false);
+  assert.equal(a('See https://acme.com/a?b=1'), false);
+  assert.equal(a('Thanks.', { subject: 'Are we on?' }), true);
+  assert.equal(a('Thanks.', { subject: 'Are we on?', count: 3 }), false); // the reply carries the old subject
+  assert.equal(R.asks({ ask: 1, snippet: '' }), true); // the window kept only the answer
+});
+
+test('priorities say why, fade with age, and a thread you put off is gone until its day, or until they write again', () => {
+  const star = TH({ msgs: [3], labels: ['INBOX', 'STARRED'] }), old = TH({ from: 'bob@acme.com', msgs: [80], labels: ['INBOX', 'STARRED'] }), ask = TH({ from: 'cy@orbit.com', msgs: [1], more: { snippet: 'Can you send it?' } });
+  const { snap } = mailbox([old, star, ask]), b = R.buildCards(snap, config, []), run = (o) => I.priorities(snap, b, config, NOW, o || {});
+  const w = run().waiting; assert.equal(w[0].t.id, star.id); assert.equal(w[2].t.id, old.id); // a star from 80 days ago counts for less
+  assert.ok(w[0].why.includes('star')); assert.ok(w.find((x) => x.t.id === ask.id).why.includes('asks'));
+  const later = { [star.id]: { d: star.date, u: new Date(NOW + 864e5).toISOString() } };
+  const off = run({ later }); assert.deepEqual([off.later, off.waiting.some((x) => x.t.id === star.id)], [1, false]);
+  later[star.id].u = new Date(NOW - 1000).toISOString(); // its day came: back on top, and it says so
+  const on = run({ later }).waiting[0]; assert.equal(on.t.id, star.id); assert.ok(on.why.includes('back'));
+  later[star.id] = { d: daysAgo(9), u: new Date(NOW + 864e5).toISOString() }; // they wrote after you put it off
+  assert.ok(run({ later }).waiting.some((x) => x.t.id === star.id));
+});
+
+test('desk: the list is kept once you start it, new pressing mail joins, answered and archived threads are crossed off', () => {
+  const ts = [1, 2, 3, 4].map((d) => TH({ from: 'p' + d + '@acme.com', msgs: [d] })), W = (l) => l.map((t) => ({ t })), mail = { threads: ts }, at = NOW - 6e5;
+  let d = I.desk(W(ts), mail, null, '2026-10-16', at, 2);
+  assert.deepEqual([d.day.ids, d.left, d.more.length], [[ts[0].id, ts[1].id], 2, 2]);
+  // nothing done yet, a newer read: made again in the new order
+  assert.deepEqual(I.desk(W([ts[3], ts[2]]), mail, d.day, '2026-10-16', at + 1, 2).day.ids, [ts[3].id, ts[2].id]);
+  const day = { ...d.day, done: { [ts[0].id]: 'done' } }; // one done: the order stays, whatever ranks first now
+  d = I.desk(W([ts[2], ts[1], ts[3]]), mail, day, '2026-10-16', at + 1, 2);
+  assert.deepEqual([d.day.ids, d.left, d.done], [[ts[0].id, ts[1].id], 1, 1]);
+  const fresh = { ...TH({ from: 'new@orbit.com', msgs: [0] }) }; fresh.msgs = [[NOW / 1000, 0]];
+  d = I.desk(W([fresh, ts[1]]), { threads: ts.concat(fresh) }, day, '2026-10-16', at + 1, 2);
+  assert.ok(d.day.ids.includes(fresh.id)); // came in after the list was made, and ranks
+  d = I.desk([{ t: ts[2], why: ['back'] }, { t: ts[1], why: [] }], mail, day, '2026-10-16', at + 1, 2);
+  assert.deepEqual([d.day.ids, d.left], [[ts[0].id, ts[1].id, ts[2].id], 2]); // put off until this morning, and the list was started before that
+  const mine = { ...ts[1], msgs: ts[1].msgs.concat([[NOW / 1000, 1]]) };
+  assert.equal(I.desk([], { threads: [ts[0], mine] }, day, '2026-10-16', at + 1, 2).rows[1].done, 'answered');
+  const gone = { ...ts[1], labels: [] };
+  assert.equal(I.desk([], { threads: [ts[0], gone] }, day, '2026-10-16', at + 1, 2).rows[1].done, 'done');
+  assert.deepEqual(I.desk(W([ts[3]]), mail, day, '2026-10-17', at + 1, 2).day.done, {}); // a new day
+  assert.equal(I.desk(W(ts), mail, { date: '2026-10-16', at, ids: ts.map((t) => t.id), done: {} }, '2026-10-16', at, 2).rows.length, 4); // "Five more" stays
+});
+
+test('owed: your last word, 3 to 30 days old, that asked something, to a person', () => {
+  const Q = { snippet: 'Could you confirm the date?' }, ok = TH({ msgs: [9, -5], more: Q });
+  const own = TH({ from: 'me@firm.com', msgs: [-6], more: { ...Q, to: ['zoe@orbit.com'] } });
+  const no = [TH({ msgs: [9, -1], more: Q }), TH({ msgs: [50, -40], more: Q }), TH({ msgs: [9, -5], more: { snippet: 'Thanks!' } }), TH({ msgs: [-5, 4], more: Q }), TH({ from: 'noreply@tool.io', msgs: [9, -5], more: Q }),
+    TH({ from: 'me@firm.com', msgs: [-6], more: { ...Q, to: ['team@firm.com'] } }), TH({ from: 'me@firm.com', msgs: [-6], subject: 'Invitation: Weekly @ Mon', more: { ...Q, to: ['zoe@orbit.com'] } })];
+  const got = I.owed([ok, own, ...no], config, NOW);
+  assert.deepEqual(got.map((o) => [o.t.id, o.who, o.days, o.alone]), [[ok.id, 'ana@acme.com', 5, false], [own.id, 'zoe@orbit.com', 6, true]]);
+  assert.equal(I.owed([ok], config, NOW, { [ok.id]: ok.date }).length, 0); // taken off, nothing new since
+});
+
+test('sweep: automated mail in the inbox, a day old, never starred or from a person; news: what came in, by column', () => {
+  const N = (o) => TH({ from: 'noreply@tool.io', msgs: [3], ...o });
+  const keep = [N({}), N({}), N({ from: 'news@letters.com' })], not = [N({ msgs: [0.2] }), N({ labels: ['INBOX', 'STARRED'] }), N({ labels: [] }), TH({ msgs: [3] })];
+  const { snap, recent } = mailbox(keep.concat(not.filter((t) => t.labels.length)), [not[2], TH({ msgs: [0.5], labels: [] })]), mail = R.mailOf(snap, recent), b = R.buildCards(mail, config, []);
+  const s = I.sweep(snap, b, config, NOW);
+  assert.deepEqual([s.n, s.rows[0].ids.length], [3, 2]); assert.ok(s.rows.every((r) => r.ids.every((id) => keep.some((t) => t.id === id))));
+  const nw = I.news(mail, b, config, NOW - 864e5);
+  assert.deepEqual([nw.n, nw.stay], [2, 1]); assert.equal(nw.cols.reduce((x, c) => x + c.n, 0), 2);
+});
