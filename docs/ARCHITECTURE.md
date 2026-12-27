@@ -156,7 +156,8 @@ Unlike gmailctl, filters Labelboard did not create are never deleted.
 - The real boundary is the script project's Drive sharing: an editor can change code that runs on the
   owner's Gmail at the next open. Keep it unshared. Baked settings (`build --bake`) sit in that code too.
 - `gmail.modify` lets the code read bodies and send mail; the code doesn't. It is the narrowest scope that
-  labels threads. Server functions ending in `_` can't be called from the page.
+  labels threads. `actThreads` (Today's clicks) takes thread ids and INBOX, UNREAD or STARRED only: `Sync.js actOps`
+  refuses the whole call for anything else, so a page gone wrong can't trash or relabel mail through it. Server functions ending in `_` can't be called from the page.
 - Mail fields are attacker-controlled (anyone can mail you): every one goes through `h()` before
   `innerHTML`. Sortable, the only outside script, loads with an integrity hash.
 - Settings files are outside input too (shared, imported): column colours reach `style`/`fill` raw, so
@@ -165,7 +166,7 @@ Unlike gmailctl, filters Labelboard did not create are never deleted.
   later, a colleague card is in a labelled column, or *Runs on its own* is switched on, deleted when none is.
   It runs as you, hourly: it labels colleague mail (below: The colleague cards), takes inbox threads
   matching a card's or column's own search out of the inbox, and, if you switched it on, reads what
-  changed and applies what the rules placed (above: On its own).
+  changed and applies what the rules placed (below: On its own), and writes the morning note.
 - `drive.file` (Nov 2026) is for the Sheet for Claude only: Labelboard makes it through the Sheets advanced
   service and keeps its id (`claudeSheet` property), since it can open only files it made. Checked live: the
   Sheets API takes `drive.file` alone, and a Sheet the app made stays readable after Claude's Sheets connector
@@ -191,15 +192,50 @@ Unlike gmailctl, filters Labelboard did not create are never deleted.
   if the last read is 6 hours old, by looping `scanInbox` slices with `{auto: true}` (the snapshot's `read.auto`
   makes the header say "on its own"). Never a first read; a read that doesn't finish in 4 minutes is dropped.
 - It applies only when the last Apply finished and sent the same settings (`rules.js settingsKey`, recorded on
-  each entry; `ui`, `release` and `restoreFilters` left out): the only news is then what the rules placed.
+  each entry; `ui`, the morning note's switch, `release` and `restoreFilters` left out): the only news is then what the rules placed.
   `rules.js autoPlan` is Review's plan with nothing only you start (no unlabel, moves, hand-overs, adopts,
   recolours); `Rules.js` ships to Apps Script for it. An empty diff writes no record entry. The entry is
   marked `auto` and undone like any other.
 - Yours first: while one runs (cache key `auto`, 10 min) a read, Apply or undo from the board refuses
   with a plain message; it skips an hour while yours runs (`scan` or `apply.m` in the cache, or an undo).
   A user lock keeps two runs apart. `autoLog` keeps the last run for Settings.
-- The trigger exists while `timed` rules exist or `auto.read` is on: `setLater_` at Apply and `saveConfig`
+- The trigger exists while `timed` rules exist or `auto.read` or `auto.note` is on: `setLater_` at Apply and `saveConfig`
   when the switch flips (property `autoRead`) call `syncTrigger_`. No new scope.
+
+## Today: a list you can finish, and acting on it (Dec 2026)
+- **Why:** the board answers "how is my mail sorted", which you ask once a month. Nothing in the app answered "who do I
+  write to now", so nobody opened it, its owner included. The numbers were there (Priorities), last tab, read-only.
+- **The list** (`insights.js desk`): the first 7 of `priorities()`, saved in `config.ui.day` ({date, at, ids, done}). A newer
+  read makes it again until you clear one thread; from then on the order holds for the day, and only mail that came in since
+  and ranks that high joins. The day runs to 4 am. Off the list without a word from Today: your answer is last
+  (*answered*), or it left the inbox (*done*).
+- **Rank and reason** (`priorities().why`): starred 8, a column for what mail is about 3, Gmail's important 2, wrote again 1.5,
+  asks something 1.5, you're not in To or Cc -2, one you put off until now 10. The first five fade with age (x 0.7 after 14
+  days, x 0.4 after 45), so an old star doesn't sit on top for months. `rules.js asks` is a question mark or a plain
+  request (English, Portuguese) in the snippet of the last message. No AI, no body.
+- **Outside the inbox** the window keeps no snippets, so `splitWindow` keeps the answer as one bit (`ask`). `owed()` needs it:
+  your last word, 3 to 30 days old, asked something of a person. Threads read before this build have no bit until they change.
+- **Acting** (`today.js act`): the page patches its own read with `Sync.js actOn` and draws at once; the call to Gmail
+  (`actThreads`, 40 threads each) goes through a queue of one, never while a read runs, and is put back on top of whatever a
+  load brings (`replay`). `actOn` also returns the undo, thread by thread: an unread one goes back unread. The server
+  patches the stored read with the same function, so the next open agrees before any re-read. A refusal undoes the page.
+- **Coming back from Gmail**: opening a thread marks it; when the tab shows again, `checkThreads` reads only those (20 at
+  most) and crosses off what you answered, looking once more after 35 s because Gmail holds a sent message for a while.
+- *Later* is Labelboard's, not Gmail's snooze (its API has none): `config.ui.later` {id: {d, u}}, off until `u` or a newer
+  message than `d`. The thread stays in the inbox.
+- These clicks are not an Apply: no record entry, and *Remove everything* leaves the threads archived.
+
+## The morning note (Dec 2026)
+- `config.auto.note`, `hour` (7) and `tz` (the browser's, kept current by the board). `runLater` calls `runNote_` last: weekdays,
+  the first hourly run from that hour until six hours after, once a day (property `note`: {date, id, thread, at}, or `error`
+  for Settings). It reads what changed first when the read is over an hour old, and steps aside like `runAuto_` (`alone_`).
+- `note.js compose` writes it from Today's numbers; Settings shows the same HTML before you switch it on. `mime` packs it.
+- `Users.Messages.insert` files it in your mailbox, the way an import does. Google's reference: it "does not send a
+  message" and takes `gmail.modify`, so no new scope and nobody else gets it. It never goes through your filters.
+- Yesterday's goes to the trash after today's is in. Reads leave the note's thread out, or it would be the first thing
+  waiting on you tomorrow. *Remove everything* trashes the last one and switches it off.
+- The board's address comes from `ScriptApp.getService().getUrl()` on each open (property `appUrl`); without it the note has
+  no button.
 
 ## What a card does: actions, conditions, archiving later (Oct 2026)
 - When mail leaves the inbox is one answer per column (`b.archive`: right away, Gmail's own; `b.later`: after
@@ -289,7 +325,7 @@ Unlike gmailctl, filters Labelboard did not create are never deleted.
 - Backfill does not trust the emulation: the server runs Gmail's own search for each label.
 
 ## Views (Gmail, Inbox, Priorities), Oct 2026
-- Five tabs since 28 Oct 2026: Home, Board, Gmail (was Flow, Filters, Labels), Inbox (was Overview, All
+- Five tabs since 28 Oct 2026: Today (was Home until Dec 2026; still `home` in `config.ui.view`), Board, Gmail (was Flow, Filters, Labels), Inbox (was Overview, All
   threads), Priorities. A saved `config.ui.view` from before maps to its new tab (`app.js MERGED`).
 - Read-only views over the same snapshot and config as the board. Only Priorities' reply numbers need
   more: the 30-day window (below).
@@ -318,7 +354,7 @@ Unlike gmailctl, filters Labelboard did not create are never deleted.
   diff/merge. `history.list` is mailbox-wide, so the window stays incremental. Inbox records active in
   the window without a timeline are fetched once (`addTimelines`).
 - `splitWindow` puts back apart what the inbox listing returned (the snapshot, unchanged) and the rest
-  (blob `recent`, no snippets). The board builds its cards over both (`S.mail`), leaving out window
+  (blob `recent`, no snippets, only whether the last message asked something). The board builds its cards over both (`S.mail`), leaving out window
   threads only you wrote in. Everything that counts or writes still takes the inbox alone, by the INBOX
   label: the rack (`stats`), backfill and re-sort (`buildPlan`), Inbox, Priorities.
   The Gmail tab and the filters lane take both: archived threads flow from their filter to their label,
@@ -350,10 +386,14 @@ Unlike gmailctl, filters Labelboard did not create are never deleted.
 - Records are built like the server's: a timeline first, then `date`, `count` and `SENT` from it, the
   window through `Sync.splitWindow`, placements from `buildCards`' own suggestions. `test/demo.test.mjs`
   holds it to that, and to `.example` addresses only. `snapshot.source: 'demo'` changes the header pill.
+- **As a page:** `node dev/serve.mjs <demo dir> --out <folder>` writes `index.html` and `demo.json`: the real board with
+  `adapter-demo.js`, which keeps the mailbox in memory, moves its dates to now and answers for Gmail. It refuses a folder
+  whose snapshot isn't `demo`. Host it anywhere that serves two files.
 
 ## Deploy bundle
 `dist/` must ship `Code.js`, `Sync.js` (pure helpers, also inlined into the board), `board.html`,
-`appsscript.json`, `Baked.js`, `Presets.js` and `Rules.js` (a copy of `src/rules.js`, for applying on its own):
+`appsscript.json`, `Baked.js`, `Presets.js` and `Rules.js` (`src/rules.js`, `insights.js` and `note.js` in one file, for applying on its own and
+the morning note; one file because each needs the one before it as it loads, and Apps Script promises no order):
 `Baked.js` and `Presets.js` define the globals `BAKED_CONFIG` and `PRESETS` that `Code.js` reads (a missing one
 = blank first open).
 

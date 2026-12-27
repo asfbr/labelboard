@@ -29,8 +29,11 @@ const CLIENTS = [
 ];
 const CLIENT_SUBJECTS = ['{c}: {w}', 'Re: {c} {w}', 'Feedback on {w}', '{w}: next steps', 'Re: {w}', 'Quick question about the {w}', '{c} | {w} timeline', 'Invoice for {w}'];
 const CLIENT_SNIPPETS = ['Thanks for sending these over. A few notes from the team before Thursday:', 'Can we move the review to next week? Legal still has the copy.',
-  'Love the direction. Could we try the second option in the darker green?', 'Attached are the final specs from the printer.', 'Following up on my last email about the timeline.',
-  'The board signed off on round two. Let us know what you need from us.', 'Quick one: which file should we send to the agency?'];
+  'Love the direction. Could we try the second option in the darker green?', 'Our CEO wants to see two more options. Is Thursday realistic?', 'Following up on my last email about the timeline.',
+  'The board signed off on round two. Let us know what you need from us.', 'Quick one: which file should we send to the agency?',
+  'Could you send the version with the shorter headline before noon?', 'Attached are the final specs from the printer.', 'Do you have ten minutes tomorrow to walk us through it?',
+  'The printer needs an answer today: matte or gloss?', 'Purchase order is through. When can you start?', 'Printing starts Monday, so this is the last round of changes.', 'Can you confirm the final quantity for the first run?'];
+const YOURS = ['Thanks, that works for me.', 'Sending the new files this afternoon.', 'Agreed. I\'ll book the room.', 'Done, it is in the shared folder.'];
 const TOOLS = [
   ['notifications@tasktrack.example', 'TaskTrack', ['{p} commented on "{w}"', '{p} assigned you "{w}"', 'Your weekly summary']],
   ['no-reply@filedrop.example', 'FileDrop', ['{p} shared "{w}" with you', 'New files in "{w}"']],
@@ -56,10 +59,10 @@ export function demo(now = Date.now()) {
   // m: [[days ago, 1 if yours]]; the record comes from the timeline, as the server builds it
   function thread(o) {
     const msgs = Sync.timeline(o.m.map(([d, mine]) => ({ internalDate: String(ago(d) * 1000), labelIds: mine ? ['SENT'] : [] })));
-    const mine = msgs.some((x) => x[1]), id = (0x19a3c00000000000n + BigInt(++n * 7919)).toString(16);
+    const mine = msgs.some((x) => x[1]), yours = msgs[msgs.length - 1][1] && !o.own, id = (0x19a3c00000000000n + BigInt(++n * 7919)).toString(16);
     const labels = [...(o.inbox ? ['INBOX'] : []), ...(mine ? ['SENT'] : []), ...(o.labels || [])];
     threads.push({ id, date: new Date(msgs[msgs.length - 1][0] * 1000).toISOString(), from: o.from, fromName: o.fromName || '', to: o.to || [], cc: o.cc || [],
-      subject: o.subject, snippet: o.snippet || '', labels, count: msgs.length, historyId: String(4200000 + n), msgs, inbox: !!o.inbox });
+      dir: (o.to || []).includes(ALIAS) ? 0 : 1, att: 0, subject: o.subject, snippet: yours ? YOURS[n % YOURS.length] : o.snippet || '', labels, count: msgs.length, historyId: String(4200000 + n), msgs, inbox: !!o.inbox });
   }
   // a conversation with a person: waiting on you, answered, or answered and then they wrote again
   function talk(d, kind) {
@@ -112,6 +115,13 @@ export function demo(now = Date.now()) {
   COLD.forEach(([from, fromName, subject], ci) => {
     for (let i = 0; i < 2 + (ci % 3); i++) thread({ inbox: true, from, fromName, subject: (i ? 'Re: ' : '') + subject, snippet: 'Hope this finds you well.', m: talk(age(90), 'wait') });
   });
+  // mail you wrote that nobody answered yet: some in a thread of theirs, some you started
+  [[4, 'maria.costa@halcyonfoods.example', 'Maria Costa', 'Sign-off on the shelf mockups', 'Hi Maria, could you confirm the shelf mockups by Friday so we can book the printer?', false],
+    [6, 'amir@brightline.example', 'Amir Shah', 'Site visit: which entrance?', 'Which entrance should we use on Tuesday? Security wants names in advance.', false],
+    [9, 'h.ng@tidewater.example', 'Hannah Ng', 'Card redesign: legal copy', 'Hannah, can you send the legal copy for the back of the card?', true],
+    [12, 'dev.patel@atlasrobotics.example', 'Dev Patel', 'Booth dimensions', 'Do you have the final booth dimensions from the venue?', false],
+    [17, 'nina@ledgerlane.example', 'Nina Brandt', 'VAT number on the new template', 'Is the VAT number on the new invoice template the right one?', true]]
+    .forEach(([d, who, fromName, subject, snippet, inbox]) => thread(inbox ? { inbox, from: who, fromName, subject, snippet, own: true, m: [[d + 2, 0], [d, 1]] } : { inbox, from: ME, fromName: 'Sam', to: [who], subject, snippet, own: true, m: [[d, 1]] }));
   // a few you labeled yourself before Labelboard
   threads.filter((t) => t.from.endsWith('@brightline.example')).slice(0, 6).forEach((t) => t.labels.push('Projects/Brightline'));
 
@@ -120,7 +130,7 @@ export function demo(now = Date.now()) {
   threads.sort((a, b) => b.date.localeCompare(a.date));
   // the window keeps only what the server's 30-day read would list: mail in the last 30 days, no promotions
   const since = now / 1000 - 30 * 86400, inWindow = (t) => t.msgs.some((m) => m[0] >= since) && t.labels.indexOf('CATEGORY_PROMOTIONS') < 0;
-  const parts = Sync.splitWindow(threads.filter((t) => inboxIds.includes(t.id) || inWindow(t)), inboxIds);
+  const parts = Sync.splitWindow(threads.filter((t) => inboxIds.includes(t.id) || inWindow(t)), inboxIds, R.asks);
   const count = (mine) => threads.reduce((s, t) => s + t.msgs.filter((m) => m[0] >= since && m[1] === mine).length, 0);
   const snapshot = { version: 1, account: ME, source: 'demo', query: 'in:inbox', generatedAt: new Date(now).toISOString(), historyId: String(4200000 + n),
     read: { fetched: 9, relabeled: 0, log: true, secs: 4 },

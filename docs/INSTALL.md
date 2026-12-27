@@ -57,13 +57,14 @@ the web app*, access *Only myself*.
    that screen is broader than what the script does):
    - Your mail (`gmail.modify`): read the inbox (sender, recipients, subject, labels, dates, a short
      snippet, whether a message has an attachment; the same for the last 30 days of archived and sent
-     mail, unless you turn that off), add labels, mark read and take threads out of the inbox. It never
-     opens message bodies or sends mail, and deletes only what a card you set to *Delete it* catches.
+     mail, unless you turn that off), add labels, mark read and take threads out of the inbox, and put the
+     morning note in it if you ask for one. It never opens message bodies or sends mail, and deletes only
+     what a card you set to *Delete it* catches.
      This is the narrowest Gmail permission that can put labels on mail.
    - Your mail settings (`gmail.settings.basic`): create the filters.
    - Run while you're not there (`script.scriptapp`, Google words it as managing triggers): one hourly
      check, only while a column or card leaves the inbox later, or you switched on Settings → *Runs on
-     its own* (read what changed every 6 hours, and maybe apply). It is removed when none is.
+     its own* (read what changed every 6 hours, maybe apply, or the morning note). It is removed when none is.
    - Your email address: to tell your mail from mail sent to you.
    - Only the Drive files it makes (`drive.file`, Google words it as seeing, editing, creating and
      deleting only the specific Google Drive files you use with this app): the one Sheet for Claude, made
@@ -87,6 +88,9 @@ there; the local preview (`node dev/serve.mjs`) plus *Download filters for Gmail
 
 ## 5. Sort, look, apply
 
+Labelboard opens on **Today**: who to answer first, from the mail it just read. It works before you sort
+anything, and *Done* and *Archive* there change those threads in Gmail right away (each has an Undo).
+
 1. **Board**: drag cards between columns. Each column is a Gmail label; its *Leaves the inbox* menu
    decides whether that mail stays, leaves right away, or leaves after a few days. The numbers at the
    top say how many threads stay.
@@ -96,13 +100,15 @@ there; the local preview (`node dev/serve.mjs`) plus *Download filters for Gmail
    card. The board and the Gmail tab also count the last 30 days of archived mail, so what skips your
    inbox shows; the bottom of Priorities has your reply numbers and the switch to stop reading it.
 3. **Review changes** shows what will happen: your inbox now and after, then each column with what
-   Apply does to its mail and whether its filters are new. Nothing touches Gmail until **Apply labels
+   Apply does to its mail and whether its filters are new. No label or filter reaches Gmail until **Apply labels
    and filters**. Afterwards the button reads *Gmail is up to date* until you change the board again.
 4. Apply creates the labels, then the filters, then labels the threads already in your inbox. If it
    stops (closed tab, quota), run it again: every step is safe to repeat. Changed your mind? The header
    says when you last applied; Review then offers *Undo this Apply…*, which puts Gmail back as it was.
 5. Check Gmail: the labels are in the left bar, the filters under *Settings → Filters and blocked
    addresses*. New mail now sorts itself, whether or not Labelboard is open.
+6. Want it to come to you? *Settings → Runs on its own* has the **morning note**: each weekday, today's list as
+   one message in your own inbox.
 
 ## Updating
 
@@ -120,7 +126,8 @@ clasp deploy -i <that id> -d "what changed"        # same address, new version
 - Gmail first: in Labelboard, the gear, *Import and export*, *Remove everything Labelboard made…*. It says what it will do
   before it does it: deletes Labelboard's filters (filters you adopted go back to you, unchanged), takes
   its labels off the mail it labelled, puts the mail it archived back in your inbox, and deletes its
-  labels once they're empty. A label still holding mail you labelled yourself stays.
+  labels once they're empty, and the last morning note goes to the trash. A label still holding mail you labelled
+  yourself stays. Threads you archived with *Done* stay archived.
 - By hand instead: Gmail *Settings → Filters and blocked addresses*, delete the ones you don't want.
   Labels stay until you delete them.
 - The script: delete the project at <https://script.google.com>.

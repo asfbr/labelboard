@@ -23,6 +23,7 @@ function plain_(msg) { return new Error('Labelboard: ' + msg); }
 var PROPS = PropertiesService.getUserProperties();
 
 function doGet() {
+  try { var url = ScriptApp.getService().getUrl(); if (url && PROPS.getProperty('appUrl') !== url) PROPS.setProperty('appUrl', url); } catch (e) {} // the morning note links here
   return HtmlService.createHtmlOutputFromFile('board').setTitle('Labelboard')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
@@ -76,6 +77,39 @@ function getState() {
   var snapshot = getBlob_('snapshot', null) || { version: 1, account: me, source: 'apps-script', generatedAt: new Date().toISOString(), threads: [] };
   return JSON.stringify({ mode: 'apps-script', snapshot: snapshot, config: config, seeds: getBlob_('seeds', []), gmail: gmailState_(), recent: getBlob_('recent', null), record: readRecord_(),
     claudeSheet: PROPS.getProperty('claudeSheetUrl') });
+}
+
+// ---------- Today: archive the threads you're done with (or put them back), and read again the ones you opened in Gmail ----------
+// ops: [{ ids, add, remove }] over INBOX, UNREAD and STARRED only (Sync.js actOps refuses the rest), each one a click on the
+// board. The stored read is patched the same way, so the next load agrees; Gmail's change log confirms it on the next read.
+function actThreads(json) {
+  var S = LabelboardSync, ops = S.actOps(JSON.parse(json)), log = {};
+  if (!ops) throw plain_('Today only archives, marks as read and stars. Nothing changed.');
+  notAuto_(); BUDGET = { tokens: 0, at: 0 };
+  ops.forEach(function (o) { o.ids.forEach(function (id) { modifyThread_(id, { addLabelIds: o.add, removeLabelIds: o.remove }, { log: log }); }); });
+  patchStored_(function (snap, recent) {
+    var have = {}, spare = []; snap.threads.concat(recent ? recent.threads : []).forEach(function (t) { have[t.id] = 1; });
+    var back = [].concat.apply([], ops.map(function (o) { return o.add.indexOf('INBOX') >= 0 ? o.ids : []; })).filter(function (id) { return !have[id]; });
+    if (back.length) { var me = snap.account, names = labelNames_(); back.forEach(function (id) { var r = threadRecord_(id, me, names); if (r) spare.push(r); }); } // put back after the window was off
+    return S.actOn(snap, recent, ops, spare);
+  });
+  return JSON.stringify({ missing: log.missing || 0 });
+}
+function checkThreads(json) {
+  var me = Session.getActiveUser().getEmail().toLowerCase(), names, recs = [], gone = [];
+  notAuto_(); BUDGET = { tokens: 0, at: 0 }; names = labelNames_();
+  JSON.parse(json).slice(0, 20).forEach(function (id) { var r = threadRecord_(id, me, names); if (r) recs.push(r); else gone.push(id); });
+  patchStored_(function (snap, recent) { return LabelboardSync.patchThreads(snap, recent, recs, gone); });
+  return JSON.stringify({ threads: recs, gone: gone });
+}
+// One change to the stored read at a time. A lock that doesn't come leaves it as it was: Gmail is right already, the next read catches up.
+function patchStored_(fn) {
+  var lock = LockService.getUserLock(); if (!lock.tryLock(10000)) return;
+  try {
+    var snap = getBlob_('snapshot', null); if (!snap) return;
+    var had = getBlob_('recent', null), r = fn(snap, had);
+    putBlob_('snapshot', r.snapshot); if (had) putBlob_('recent', r.recent);
+  } finally { lock.releaseLock(); }
 }
 
 // ---------- the Sheet for Claude (opt-in): Labelboard's brief in a Google Sheet, Claude's answers in three cells per row ----------
@@ -134,15 +168,15 @@ function gmailState_() {
     var named = function (key) { return readIds_(key).map(function (id) { return names[id]; }).filter(Boolean); };
     return { filters: filters, gone: r.gone, labels: Object.keys(names).map(function (id) { return names[id]; }), ownedLabels: named('ownedLabels'), adoptedLabels: named('adoptedLabels'),
       labelInfo: list.map(function (l) { return { name: l.name, color: l.color || null, type: l.type }; }),
-      later: { rules: readLater_(), log: JSON.parse(PROPS.getProperty('laterLog') || '{}') }, auto: JSON.parse(PROPS.getProperty('autoLog') || 'null') };
+      later: { rules: readLater_(), log: JSON.parse(PROPS.getProperty('laterLog') || '{}') }, auto: JSON.parse(PROPS.getProperty('autoLog') || 'null'), note: readNote_(), url: PROPS.getProperty('appUrl') };
   } catch (e) {
     return { error: String(e && e.message || e) };
   }
 }
 function saveConfig(json) {
-  var c = JSON.parse(json), on = c.auto && c.auto.read ? '1' : '0';
+  var c = JSON.parse(json), on = c.auto && (c.auto.read || c.auto.note) ? '1' : '0';
   putBlob_('config', c);
-  if (PROPS.getProperty('autoRead') !== on) { PROPS.setProperty('autoRead', on); syncTrigger_(); } // reading on its own was switched
+  if (PROPS.getProperty('autoRead') !== on) { PROPS.setProperty('autoRead', on); syncTrigger_(); } // reading on its own, or the morning note, was switched
   return true;
 }
 function saveSeeds(json) {
@@ -177,10 +211,11 @@ function scanInbox(cursorJson, optsJson) {
     var win = opts.window != null ? !!opts.window : !(was.off || was.error);
     var days = !opts.window && was.days && !was.error ? was.days : S.WINDOW_DAYS; // fewer when 30 didn't fit
     var now = gmail_(S.COST.getProfile, function () { return Gmail.Users.getProfile('me'); }).historyId; // before listing: later changes show up next time
-    var listed = listThreads_({ labelIds: ['INBOX'] }), inboxIds = listed.map(function (t) { return t.id; });
+    var note = readNote_().thread, own = function (t) { return t.id !== note; }; // the morning note isn't mail to sort
+    var listed = listThreads_({ labelIds: ['INBOX'] }).filter(own), inboxIds = listed.map(function (t) { return t.id; });
     if (inboxIds.length > S.INBOX_CAP) throw plain_(S.tooBig(inboxIds.length)); // before an hour of reading that can't be saved
     var stored = snap.threads.concat(win ? (getBlob_('recent', null) || { threads: [] }).threads : []);
-    if (win) listed = listed.concat(listThreads_({ q: S.windowQuery(days) }));
+    if (win) listed = listed.concat(listThreads_({ q: S.windowQuery(days) }).filter(own));
     var labels = labelList_(), names = {}, mine = labels.filter(function (l) { return l.type === 'user'; });
     labels.forEach(function (l) { names[l.id] = l.name; });
     var changes = historySince_(snap), newMail = changes ? null : mailSince_(snap);
@@ -210,7 +245,7 @@ function scanInbox(cursorJson, optsJson) {
   for (var i = 0; i < c.parts; i++) fetched = fetched.concat(getBlob_('scan.p' + i, []));
   if (fetched.length < c.got) throw plain_('Part of this read was dropped from Apps Script\'s cache. Nothing in Gmail changed. Read again to start over.');
   var stored = (getBlob_('snapshot', null) || { threads: [] }).threads.concat(st.win ? (getBlob_('recent', null) || { threads: [] }).threads : []);
-  var parts = S.splitWindow(S.mergeInbox(stored, st.keep, fetched, st.changes, st.names, st.relabeled), st.inboxIds), threads = parts.inbox;
+  var parts = S.splitWindow(S.mergeInbox(stored, st.keep, fetched, st.changes, st.names, st.relabeled), st.inboxIds, LabelboardRules.asks), threads = parts.inbox;
   // how the read went, kept with the snapshot so the board can show it after the toast is gone
   var read = { fetched: st.fetch.length, relabeled: st.relabeled ? Object.keys(st.relabeled.threads).length : 0, log: !!st.changes, secs: Math.round((Date.now() - (c.began || start)) / 1000) };
   if (st.auto) read.auto = true; // the header says it read on its own
@@ -414,9 +449,9 @@ function setLater_(rules) {
   if (rules.length || was.length) syncTrigger_(); // a board that never archives later never touches triggers
 }
 // The one hourly trigger (handler runLater) exists while a column or card archives later, or you switched on reading on
-// its own (config.auto.read). Called when either changes: Apply (setLater_) or a save that switches it (saveConfig).
+// its own or the morning note (config.auto). Called when either changes: Apply (setLater_) or a save that switches it (saveConfig).
 function syncTrigger_() {
-  var c = getBlob_('config', null), want = readLater_().length > 0 || !!(c && c.auto && c.auto.read);
+  var c = getBlob_('config', null), want = readLater_().length > 0 || !!(c && c.auto && (c.auto.read || c.auto.note));
   var mine = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'runLater'; });
   if (want && !mine.length) ScriptApp.newTrigger('runLater').timeBased().everyHours(1).create();
   if (!want) mine.forEach(function (t) { ScriptApp.deleteTrigger(t); });
@@ -442,7 +477,7 @@ function runLater() {
   });
   Object.keys(log).forEach(function (k) { if (!rules.some(function (r) { return r.id === k; })) delete log[k]; });
   PROPS.setProperty('laterLog', JSON.stringify(log));
-  if (Date.now() - start < 60000) runAuto_(start); // a long archiving hour leaves the read for the next one: Apps Script stops a run at 6 min
+  if (Date.now() - start < 60000) { runAuto_(start); runNote_(start); } // a long archiving hour leaves both for the next one: Apps Script stops a run at 6 min
 }
 
 // ---------- the colleague cards (rules.js peopleRules): Gmail search can't say "nobody else is on it" ----------
@@ -491,22 +526,61 @@ var AUTO_EVERY = 6 * 3600e3;
 function runAuto_(start) {
   var config = getBlob_('config', null), auto = config && config.auto || {}, snap = getBlob_('snapshot', null);
   if (!auto.read || !snap || !snap.threads.length || Date.now() - Date.parse(snap.generatedAt) < AUTO_EVERY) return;
-  if (getBlob_('scan', null) || CACHE.get('apply.m.n') || readRecord_().undo) return; // yours is running: the next hour tries again
+  alone_(function () {
+    var log = { at: Date.now() };
+    try {
+      var res = readAlone_(start); if (!res) { log.read = 'unfinished'; return; }
+      log.read = { fetched: res.fetched || 0 };
+      if (auto.apply) log.apply = Date.now() - start < 3.5 * 60000 ? autoApply_(config, start) : { waits: 'time' };
+    } catch (e) {
+      log.error = String(e && e.message || e).replace(/^Labelboard: /, '');
+    } finally { PROPS.setProperty('autoLog', JSON.stringify(log)); }
+  });
+}
+// Runs fn with a read, an Apply or an undo of yours kept out (notAuto_), or not at all while one of yours runs: the next hour tries again.
+function alone_(fn) {
+  if (getBlob_('scan', null) || CACHE.get('apply.m.n') || readRecord_().undo) return;
   var lock = LockService.getUserLock(); if (!lock.tryLock(1000)) return;
   CACHE.put('auto', String(Date.now()), 600);
-  var log = { at: Date.now() };
-  try {
-    var c = null, res;
-    do { res = scanInbox(c, JSON.stringify({ auto: true })); c = res.next; } while (!res.done && Date.now() - start < 3 * 60000);
-    if (!res.done) { delBlob_('scan'); log.read = 'unfinished'; return; }
-    log.read = { fetched: res.fetched || 0 };
-    if (auto.apply) log.apply = Date.now() - start < 3.5 * 60000 ? autoApply_(config, start) : { waits: 'time' };
-  } catch (e) {
-    log.error = String(e && e.message || e).replace(/^Labelboard: /, '');
-  } finally {
-    PROPS.setProperty('autoLog', JSON.stringify(log)); CACHE.remove('auto'); lock.releaseLock();
-  }
+  try { fn(); } finally { CACHE.remove('auto'); lock.releaseLock(); }
 }
+// The read, inside three minutes of the run or dropped (null).
+function readAlone_(start) {
+  var c = null, res;
+  do { res = scanInbox(c, JSON.stringify({ auto: true })); c = res.next; } while (!res.done && Date.now() - start < 3 * 60000);
+  if (res.done) return res;
+  delBlob_('scan'); return null;
+}
+
+// ---------- the morning note (Settings → Runs on its own, off by default): today's list as one message in your own inbox ----------
+// messages.insert puts it there the way an import would: nothing is sent, nobody else gets it, and gmail.modify already allows it.
+// Weekdays, at the first hourly run past the hour you picked, after a read when the last one is over an hour old. Yesterday's note
+// goes to the trash. Property `note`: { date, id, thread } of the last one, or { error } for Settings.
+function readNote_() { return JSON.parse(PROPS.getProperty('note') || '{}'); }
+function runNote_(start) {
+  var config = getBlob_('config', null), auto = config && config.auto || {}, snap = getBlob_('snapshot', null), last = readNote_();
+  if (!auto.note || !snap || !snap.threads.length || Date.now() - start > 3 * 60000) return;
+  var tz = auto.tz || 'Etc/GMT', now = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd H u').split(' ');
+  if (!LabelboardNote.due({ date: now[0], hour: Number(now[1]), dow: Number(now[2]) }, auto, last.date)) return;
+  alone_(function () {
+    try {
+      if (LabelboardRules.readAge(snap.generatedAt, Date.now()).stale && !readAlone_(start)) return; // the next hour carries on
+      var me = Session.getActiveUser().getEmail().toLowerCase();
+      var note = LabelboardNote.compose({ snapshot: getBlob_('snapshot', null), recent: getBlob_('recent', null), config: config, seeds: getBlob_('seeds', []), now: Date.now(),
+        dateText: Utilities.formatDate(new Date(), tz, 'EEEE, MMMM d'), url: PROPS.getProperty('appUrl') || '' });
+      var raw = LabelboardNote.mime(note, me, Date.now(), function (s) { return Utilities.base64Encode(s, Utilities.Charset.UTF_8); });
+      var m = gmail_(LabelboardSync.COST.messagesInsert, function () { return Gmail.Users.Messages.insert({ raw: raw_(raw), labelIds: ['INBOX', 'UNREAD'] }, 'me'); });
+      PROPS.setProperty('note', JSON.stringify({ date: now[0], id: m.id, thread: m.threadId, at: Date.now() }));
+      if (last.id) try { gmail_(LabelboardSync.COST.messagesTrash, function () { return Gmail.Users.Messages.trash('me', last.id); }); } catch (e) {} // you deleted it already
+    } catch (e) { PROPS.setProperty('note', JSON.stringify(Object.assign(last, { error: String(e && e.message || e).replace(/^Labelboard: /, ''), at: Date.now() }))); }
+  });
+}
+// Remove everything takes the last note too (the board switches it off).
+function dropNote_() {
+  var n = readNote_(); PROPS.deleteProperty('note'); if (!n.id) return;
+  try { gmail_(LabelboardSync.COST.messagesTrash, function () { return Gmail.Users.Messages.trash('me', n.id); }); } catch (e) { if (!notFound_(e)) throw e; }
+}
+function raw_(s) { return Utilities.base64EncodeWebSafe(s, Utilities.Charset.UTF_8); }
 // What autoPlan finds to do, as Apply would do it: { applied: summary } | { nothing } | { waits: 'settings' | 'stopped' }.
 function autoApply_(config, start) {
   var rec = readRecord_(), last = rec.applies[rec.applies.length - 1], R = LabelboardRules;
@@ -757,6 +831,7 @@ function applyUndo(kind, keepJson) {
     u.phase = 'labels'; u.op = 0; saveRecord_(rec);
   }
   if (undoLabels_(plan, u, ids, late)) return pause(1, 1, 'Deleting the labels Labelboard made…');
+  if (u.kind === 'all') dropNote_();
   var summary = undoSummary_(u, plan);
   rec.applies = rec.applies.slice(0, rec.applies.length - u.n);
   rec.undone = { at: Date.now(), kind: u.kind, summary: summary };

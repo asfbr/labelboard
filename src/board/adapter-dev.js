@@ -7,6 +7,14 @@ window.LabelboardAPI = {
     return fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(config, null, 1) })
       .then(function (r) { if (!r.ok) throw new Error(r.statusText); });
   },
+  // Today on the data folder's files: the server's own patch (Sync.actOn), without Gmail. In the demo, a thread you opened counts as answered.
+  act: function (ops) {
+    return fetch('/api/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ops) }).then(function (r) { if (!r.ok) throw new Error(r.statusText); });
+  },
+  check: function (ids) {
+    return fetch('/api/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ids) })
+      .then(function (r) { if (!r.ok) throw new Error(r.statusText); return r.json(); });
+  },
   counts: function () {
     return fetch('/api/counts').then(function (r) { if (!r.ok) throw new Error(r.statusText); return r.json(); });
   },

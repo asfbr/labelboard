@@ -313,3 +313,39 @@ test('archiving later skips threads with a message too new or still unread', () 
   assert.deepEqual(S.laterQueries({ read: true }, '(q)'), ['in:inbox (q) -is:unread', 'in:inbox (q) is:unread']);
   assert.deepEqual(S.laterIds(['a', 'b', 'c', 'a'], ['b']), ['a', 'c']);
 });
+
+// ---------- Today's actions ----------
+const box = (id, labels, date) => ({ id, labels, date: date || '2026-10-0' + id.length + 'T10:00:00Z', msgs: [[1, 0]] });
+
+test('Today changes only INBOX, UNREAD and STARRED: anything else, or a strange id, refuses the whole call', () => {
+  const op = (o) => S.actOps([{ ids: ['a1'], add: [], remove: ['INBOX'], ...o }]);
+  assert.equal(op({}).length, 1);
+  assert.equal(op({ add: ['TRASH'] }), null); assert.equal(op({ remove: ['Label_7'] }), null); assert.equal(op({ add: ['SPAM'] }), null);
+  assert.equal(op({ ids: ['a/../b'] }), null); assert.equal(S.actOps({}), null); assert.equal(S.actOps([{ ids: ['a'] }]), null);
+  assert.deepEqual(op({ ids: [] }), []); // nothing to do
+});
+
+test('archiving moves threads to the window and the undo puts each one back exactly as it was', () => {
+  const snap = { account: 'x', threads: [box('ccc', ['INBOX']), box('bb', ['INBOX', 'UNREAD', 'Kept'])] }, recent = { days: 30, threads: [box('a', ['Kept'])] };
+  const r = S.actOn(snap, recent, [{ ids: ['ccc', 'bb', 'nope'], add: [], remove: ['INBOX', 'UNREAD'] }]);
+  assert.deepEqual([r.snapshot.threads.length, r.recent.threads.map((t) => t.id)], [0, ['ccc', 'bb', 'a']]);
+  assert.deepEqual(r.undo, [{ ids: ['ccc'], add: ['INBOX'], remove: [] }, { ids: ['bb'], add: ['INBOX', 'UNREAD'], remove: [] }]); // ccc was read already
+  const back = S.actOn(r.snapshot, r.recent, r.undo);
+  assert.deepEqual(back.snapshot.threads.map((t) => [t.id, t.labels.slice().sort()]), [['ccc', ['INBOX']], ['bb', ['INBOX', 'Kept', 'UNREAD']]]);
+  assert.deepEqual(back.recent.threads.map((t) => t.id), ['a']); assert.equal(back.recent.days, 30);
+  // the window off: an archived thread isn't kept, so its undo needs the record
+  const off = S.actOn(snap, null, [{ ids: ['bb'], add: [], remove: ['INBOX'] }]); assert.equal(off.recent, null); assert.equal(off.snapshot.threads.length, 1);
+  assert.equal(S.actOn(off.snapshot, null, off.undo).snapshot.threads.length, 1);
+  assert.equal(S.actOn(off.snapshot, null, off.undo, [box('bb', ['Kept'])]).snapshot.threads.length, 2);
+});
+
+test('threads read again on their own replace the stored ones, on the side they are on now; gone ones drop out', () => {
+  const p = S.patchThreads({ threads: [box('a', ['INBOX']), box('bb', ['INBOX']), box('ccc', ['INBOX'])] }, { threads: [box('dddd', [])] }, [box('a', ['SENT'], '2026-10-09T10:00:00Z'), box('dddd', ['INBOX'])], ['bb']);
+  assert.deepEqual([p.snapshot.threads.map((t) => t.id), p.recent.threads.map((t) => t.id)], [['dddd', 'ccc'], ['a']]);
+});
+
+test('the window keeps whether a thread asked something, not its snippet', () => {
+  const w = S.splitWindow([{ ...box('a', ['INBOX']), snippet: 'hi?' }, { ...box('bb', []), snippet: 'can you?' }, { ...box('ccc', []), snippet: 'thanks' }], ['a'], (t) => /\?/.test(t.snippet));
+  assert.equal(w.inbox[0].snippet, 'hi?');
+  assert.deepEqual(w.window.map((t) => [t.id, !!t.ask, t.snippet]), [['bb', true, undefined], ['ccc', false, undefined]]);
+});

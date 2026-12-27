@@ -28,6 +28,11 @@ label. `brand/labelboard-mark-animated.svg`: an "L" picks up the tag and becomes
 6. **Errors say what stopped, what's safe, what to do.** "Reading stopped at 600 of 1,204 threads.
    Nothing in Gmail changed. Read again to continue." Never raw `e.message`.
 
+### Words for the day's mail
+*Today* (the tab and the list), *Done* (archived and marked read), *Later* (off the list, still in the inbox), *Put
+back*, *Answered* (you replied in Gmail), *You're waiting for N answers*, *morning note*. Not "tasks", "snooze" (Gmail's
+own, which moves the mail) or "inbox zero". A finished list says "That's today.", nothing louder.
+
 ## Tagline: "Drag your inbox into shape."
 A tagline may say "for Gmail™", never "your Gmail" or a play on the word. Lines for subtitles and copy:
 - A board of cards that becomes your labels and filters.

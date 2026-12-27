@@ -14,9 +14,10 @@
   function load(keep) {
     return API.load().then(function (st) {
       var first = opening();
-      S.snapshot = st.snapshot; S.config = keep === true ? S.config : st.config; S.seeds = st.seeds || []; S.mode = st.mode; S.gmail = st.gmail || {}; S.recent = st.recent || null;
+      S.snapshot = st.snapshot; S.config = keep === true ? S.config : st.config; noteZone(); S.seeds = st.seeds || []; S.mode = st.mode; S.gmail = st.gmail || {}; S.recent = st.recent || null;
       S.record = st.record || { applies: [] }; S.canUndo = !!(API.undo && st.record); // the preview undoes only with a record.json
       S.config.cards = S.config.cards || {}; S.claudeUrl = st.claudeSheet || null;
+      TODAY.replay(); // what you did on Today while this load ran
       visit(); applyUi(); rebuild(); render();
       if (opening()) { clearTimeout(slow); $('shell').classList.remove('is-loading'); $('progress').hidden = true; }
       if (first) quietRead();
@@ -38,16 +39,18 @@
     return load();
   }
   $('btn-retry').onclick = boot;
-  // A read over an hour old catches up on its own, on opening and on coming back to the tab: the incremental read
+  // A read over an hour old (ten minutes on Today) catches up on its own, on opening and on coming back to the tab: the incremental read
   // (seconds) while the board shows the old one, "Reading what changed…" in the header. Not over another job or Review.
+  // The morning note's hour is the hour where you are: the board tells the server when that changed.
+  function noteZone() { var a = S.config.auto, tz = Intl.DateTimeFormat().resolvedOptions().timeZone; if (a && a.note && tz && a.tz !== tz) { a.tz = tz; save(); } }
   function quietRead() {
-    if (!API.refresh || S.reading || !S.snapshot.threads.length || !R.readAge(S.snapshot.generatedAt, Date.now()).stale || !$('progress').hidden || !$('review').hidden) return;
+    if (!API.refresh || S.reading || !S.snapshot.threads.length || R.readAge(S.snapshot.generatedAt, Date.now()).minutes <= (view() === 'home' ? 10 : 60) || !$('progress').hidden || TODAY.pending() || !$('review').hidden) return;
     var edits = S.edits;
     S.reading = true; renderMeta();
     return API.refresh(null).then(function (r) {
       return load(S.edits !== edits).then(function () { if (r && r.kept && r.fetched) toast('Caught up: ' + plural(r.fetched, 'thread') + ' new or changed since the last read.', 5000); });
     }).catch(function (e) { if (said(e)) toast('The board shows the last read. ' + said(e), 8000); else console.error(e); }) // the header stays red: Read mail again is there
-      .then(function () { S.reading = false; renderMeta(); });
+      .then(function () { S.reading = false; renderMeta(); TODAY.pump(); });
   }
   // The Sheet for Claude (config.claude.sheet, Settings → Ask an AI), after every load: Claude's answers in it land as its
   // placements (mergeReview: never over a card you placed), then the Sheet gets the board as it now stands. One at a time;
@@ -70,7 +73,7 @@
       .then(function () { S.syncing = false; if (S.syncAgain) claudeSync(); });
   }
   function reading() { if (S.reading) toast('Labelboard is reading what changed. Try again in a few seconds.'); return !!S.reading; }
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && S.snapshot && !opening()) quietRead(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && S.snapshot && !opening()) { quietRead(); TODAY.returned(); } });
   // Errors say what stopped, what's safe, what to do (docs/BRAND.md rule 6). An error that already says it in
   // plain words (e.plain, or a server message starting "Labelboard: ") is shown; anything else goes to the console.
   function said(e) {
@@ -83,7 +86,8 @@
     toast(msg, ms || 8000);
   }
   // config.ui: { theme: system|light|dark, density: roomy|compact, collapsed: [column ids], home: now|gallery|tags,
-  // open: home|board|last, seen: the read you saw last, hidden / colleaguesOut: Priorities' (prioOpts) }, saved with the settings
+  // open: home|board|last, seen: the read you saw last, hidden / later / colleaguesOut: what waits on you leaves out (prioOpts),
+  // day: today's list (insights.js desk), daySize }, saved with the settings
   function ui() { return S.config.ui = S.config.ui || {}; }
   // The first load of a visit picks what opens and keeps the read seen last time, for Home's "since"; every load marks this read seen.
   function visit() {
@@ -147,7 +151,8 @@
     document.body.dataset.view = v;
     $('board').hidden = !board; $('view').hidden = board;
     document.querySelectorAll('[data-view]').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.view === v); b.tabIndex = b.dataset.view === v ? 0 : -1; });
-    if (!board) { $('rack').classList.add('compact'); drawView(v); } else { VIEWS.hideTip(); $('rack').classList.remove('compact'); if (S.st) VIEWS.pane(); }
+    $('rack').classList.toggle('compact', !document.body.classList.contains('is-new'));
+    if (!board) { drawView(v); } else { VIEWS.hideTip(); if (S.st) VIEWS.pane(); }
   }
   function drawView(v) { if (v === 'home') { VIEWS.hideTip(); HOME.render(); } else if (v === 'gmail') GMAIL.render(); else VIEWS.render(v); }
   function refreshView() { if (!rendering && S.snapshot && view() !== 'board') drawView(view()); }
@@ -175,13 +180,12 @@
   function renderMeta() {
     var snap = S.snapshot, age = R.readAge(snap.generatedAt, Date.now()), rd = snap.read;
     // how the last read went stays here after its toast is gone; the tooltip says how long and why
-    var how = new Date(snap.generatedAt).toLocaleString('en-US') + (rd ? '. Took ' + rd.secs + ' s' +
+    var how = new Date(snap.generatedAt).toLocaleString('en-US') + (rd ? '. Took ' + rd.secs + ' s, ' + fmt(rd.fetched) + ' new or changed' +
       (rd.relabeled ? '; labels checked again on ' + fmt(rd.relabeled) + ' threads (the last read was too long ago for Gmail\'s change log)' : '') + '.' : '');
     var out = S.mail.threads.length - snap.threads.length, days = snap.window && snap.window.days || 30;
-    $('meta').innerHTML = '<span>' + h(snap.account) + '</span>' + (!snap.threads.length ? '' : '<span>' + fmt(snap.threads.length) + ' inbox threads</span>' +
-      (out ? '<span title="Mail of the last ' + days + ' days that is out of your inbox: archived by you or by a filter. Cards count it; the inbox numbers don\'t.">+' + fmt(out) + ' archived, last ' + days + ' days</span>' : '') +
-      (S.reading ? '<span class="reading" role="status">Reading what changed…</span>'
-        : '<span class="' + (age.stale ? 'stale' : '') + '" title="' + h(how) + '">read ' + (rd && rd.auto ? 'on its own ' : '') + h(age.text) + (rd ? ', ' + fmt(rd.fetched) + ' new or changed' : '') + '</span>') + appliedHtml()) +
+    how = plural(snap.threads.length, 'inbox thread') + (out ? ', plus ' + fmt(out) + ' from the last ' + days + ' days that are out of your inbox (cards count them, the inbox numbers don\'t)' : '') + '. Read ' + how;
+    $('meta').innerHTML = '<span class="m-who">' + h(snap.account) + '</span>' + (!snap.threads.length ? '' : (S.reading ? '<span class="reading" role="status">Reading what changed…</span>'
+        : '<span class="' + (age.stale ? 'stale' : '') + '" title="' + h(how) + '">read ' + (rd && rd.auto ? 'on its own ' : '') + h(age.text) + '</span>') + appliedHtml()) +
       (S.mode === 'apps-script' ? '' : snap.source === 'demo' ? '<span class="pill" title="A made-up mailbox (dev/demo.mjs). Nothing here is real mail.">Demo: made-up mail</span>'
         : '<span class="pill" title="Changes save on this computer and Gmail is not touched. To see new mail, ask Claude to refresh the snapshot.">Preview: Gmail is not touched</span>');
     $('btn-refresh').hidden = !API.refresh; // only the Apps Script version can read Gmail itself
@@ -206,7 +210,7 @@
       : TAG + '<span>Your inbox in Gmail matches the board: ' + (a.sorted ? fmt(a.sorted) + ' inbox threads have their labels and nothing waits on Apply.' : 'nothing in your inbox waits on Apply.') + '</span>';
     var n = TRIAGE.counts(), tb = $('btn-triage');
     tb.hidden = !n.open;
-    tb.textContent = n.unsorted ? 'Sort ' + plural(n.unsorted, 'unsorted card') + ' one by one' : 'Check ' + plural(n.open, 'suggested card') + ' one by one';
+    tb.textContent = n.unsorted ? 'Sort ' + plural(n.unsorted, 'unsorted card') : 'Check ' + plural(n.open, 'suggested card');
     VIEWS.pane(); // the pane under the board recounts with the rack
   }
   // The rack's slices: a column each after Apply, hatched for what leaves the inbox (Home draws it too).
@@ -264,21 +268,22 @@
   }
   // Numbers count the inbox; archived mail is only ever a suffix (docs/DESIGN.md, Numbers).
   // A card whose mail is all archived shows that count, muted, so it doesn't read as empty.
+  // A card says whose mail it is and shows the latest of it; the reason only while it is a suggestion (or Claude's), to check.
   function cardHtml(c, b) {
-    var p = R.placement(c, S.config), band = bandOf(b);
-    var why = p.lost ? 'Its column is gone' : p.who === 'you' ? 'Placed here' : p.decided ? p.why || 'Placed here' : c.suggestion.reason;
+    var p = R.placement(c, S.config), band = bandOf(b), you = p.who === 'you' && !p.lost, last = null;
+    c.threads.forEach(function (id) { var t = S.byId[id]; if (!last || t.date > last.date) last = t; });
+    var why = p.lost ? 'Its column is gone' : you ? '' : p.decided ? p.why || 'Placed here' : c.suggestion.reason;
     var moved = c.threads.filter(function (id) { var m = R.threadMove(id, S.built, S.config, S.cardByKey); return m && m.bucket !== p.bucket; }).length;
-    if (moved) why += ' · ' + plural(moved, 'thread') + (moved > 1 ? ' go' : ' goes') + ' elsewhere';
+    if (moved) why += (why ? ' · ' : '') + plural(moved, 'thread') + (moved > 1 ? ' go' : ' goes') + ' elsewhere';
     var yours = c.threads.filter(function (id) { return S.yoursBy[id]; }).length, gone = archivedIn(c.threads), inbox = c.threads.length - gone;
-    if (gone) why += ' · ' + (inbox ? '+' + fmt(gone) + ' archived' : 'all archived');
-    var count = inbox ? '<span class="count">' + fmt(inbox) + '</span>' : '<span class="count out" title="' + plural(gone, 'thread') + ', all archived: none in your inbox">' + fmt(gone) + '</span>';
-    var does = ownDoes(c, b);
-    return '<button type="button" class="card' + (p.who === 'you' ? ' mine' : p.decided ? ' by-claude' : '') + '" data-key="' + h(c.key) + '" style="--band:' + (band || 'var(--hatch)') + '">' +
-      '<div class="card-top"><span class="card-title">' + h(c.title).replace(/([.@])/g, '$1<wbr>') + '</span>' + cardMarks(c, yours) + count + '</div>' + // narrow columns wrap domains at their dots
-      '<div class="card-kind"><span>' + h(KIND[c.kind]) + '</span>' + (c.also ? '<span>+' + c.also + ' shared</span>' : '') + '</div>' +
+    var count = inbox ? '<span class="count" title="' + h(plural(inbox, 'inbox thread') + (gone ? ', ' + fmt(gone) + ' more archived' : '')) + '">' + fmt(inbox) + '</span>' : '<span class="count out" title="' + plural(gone, 'thread') + ', all archived: none in your inbox">' + fmt(gone) + '</span>';
+    var does = ownDoes(c, b), marks = cardMarks(c, yours); // beside the subject; compact cards have no subject line and keep them by the count
+    return '<button type="button" class="card' + (you ? ' mine' : p.decided ? ' by-claude' : ' open') + '" data-key="' + h(c.key) + '" style="--band:' + (band || 'var(--hatch)') + '">' +
+      '<div class="card-top"><span class="card-title" title="' + h(KIND[c.kind] + (c.also ? ', ' + c.also + ' more threads shared with other cards' : '')) + '">' + h(c.title).replace(/([.@])/g, '$1<wbr>') + '</span>' + marks + count + '</div>' + // narrow columns wrap domains at their dots
+      (last ? '<div class="card-last"><span>' + h(last.subject || '(no subject)') + '</span>' + marks + '</div>' : '') +
       (p.sublabel && b && b.label ? '<div class="sub">' + labelChip(b, p.sublabel) + '</div>' : '') +
       (does ? '<div class="card-does" title="' + h('Its own rule: ' + does) + '">' + BOLT + '<span>' + h(does) + '</span></div>' : '') +
-      '<div class="card-why">' + whoChip(p.lost ? 'none' : p.who) + h(why) + '</div></button>';
+      (why ? '<div class="card-why">' + (you ? '' : whoChip(p.lost ? 'none' : p.who)) + h(why) + '</div>' : '') + '</button>';
   }
   // ---------- what a card does to its mail (rules.js cardDoes): its own actions, condition, archiving later ----------
   // In words: "Skips inbox, marks read · when through portfolio@x.com · archives 3 days after". Column defaults aren't said.
@@ -316,19 +321,15 @@
   function whoChip(w) { return WHO[w] ? '<span class="who who-' + w + '" title="' + h(WHO_TIP[w]) + '">' + WHO[w] + '</span>' : ''; }
   // The card's filters at a glance: Labelboard's for its label, and yours when they match its mail too.
   var CF = { live: 'Filter live', new: 'Filter on Apply', change: 'Changes on Apply', out: 'Filter left out', none: 'No filter', plan: 'Makes a filter' };
+  // One small mark by the count: accent while Apply still has something to do for the card (its filter, its mail), danger when
+  // its filter was left out; an outline when a filter of yours also catches its mail. The drawer has the words.
   function cardMarks(c, yours) {
-    var f = cardFs(c);
-    return '<div class="card-fs"><span class="cf cf-' + f.state + '" title="' + h(f.state === 'none' ? 'No Gmail filter: new mail like this lands in your inbox as usual.' : FS_TIP[f.state] || 'Becomes a Gmail filter when you apply.') + '">' +
-      FUNNEL + '<span class="cf-t">' + h(CF[f.state]) + '</span></span>' +
-      (yours ? '<span class="cf cf-yours" title="' + h(plural(yours, 'thread') + ' here also match a Gmail filter of yours. Gmail runs both.') + '">' + FUNNEL + '<span class="cf-t">Yours · ' + fmt(yours) + '</span></span>' : '') +
-      cardMail(c) + '</div>';
+    var f = cardFs(c), n = mailOf(c.threads, bucket(R.placement(c, S.config).bucket)).change, mark = function (k, icon, tip) { return '<span class="cf cf-' + k + '" title="' + h(tip) + '">' + icon + '</span>'; };
+    var wait = [f.state === 'new' && 'its Gmail filter is made', f.state === 'change' && 'its Gmail filter changes', n && plural(n, 'inbox thread') + (n === 1 ? ' gets' : ' get') + ' sorted'].filter(Boolean);
+    return '<span class="card-fs">' + (f.state === 'out' ? mark('out', FUNNEL, FS_TIP.out) : '') + (wait.length ? mark('new', TAG, 'On Apply: ' + wait.join(', ') + '.') : '') +
+      (yours ? mark('yours', FUNNEL, plural(yours, 'thread') + ' here also match a Gmail filter of yours. Gmail runs both.') : '') + '</span>';
   }
   // The funnel is the filter (new mail), the tag is the mail already in the inbox: plain when Gmail has it, accent until Apply.
-  function cardMail(c) {
-    var b = bucket(R.placement(c, S.config).bucket), n = mailOf(c.threads, b);
-    if (n.change) return '<span class="cf cf-mail cf-new" title="' + h(mailTip(n)) + '">' + TAG + '<span class="cf-n">' + fmt(n.change) + '</span><span class="cf-t"> to sort on Apply</span></span>';
-    return n.sorted ? '<span class="cf cf-mail cf-live" title="' + h(sortedTip(n, b)) + '">' + TAG + '<span class="cf-t">Sorted in Gmail</span></span>' : '';
-  }
   // What Apply does to these threads in the inbox, against the labels Gmail has on them now (S.st.apply).
   // sorted: threads Apply leaves alone that already carry b's label, archived ones included.
   function mailOf(ids, b) {
@@ -380,11 +381,10 @@
     if (isCollapsed(b.id)) return railHead(b.id, b.name, threads - gone, bandOf(b));
     return '<div class="col-head"><div class="col-title">' +
       (special ? '' : '<button class="stamp" type="button" data-settings="' + h(b.id) + '" aria-label="Edit ' + h(b.name) + '" title="Edit this column" style="background:' + (bandOf(b) || '#ccc') + '"></button>') +
-      '<h3 class="col-grab" title="Drag to reorder">' + h(b.name) + '</h3>' + foldBtn(b.id, b.name) + '</div>' +
-      (special ? '<p class="col-desc">' + h(b.description || '') + '</p>' : '<div class="col-sub">' + labelChip(b) +
+      '<h3 class="col-grab" title="' + h((special ? '' : 'Gmail label ' + b.label + '. ') + 'Drag to reorder') + '">' + h(b.name) + '</h3><span class="count" title="' + h(plural(threads - gone, 'thread') + ' in your inbox' + (gone ? ', ' + fmt(gone) + ' more archived' : '') + ', in ' + plural(cards.length, 'card')) + '">' + fmt(threads - gone) + '</span>' + foldBtn(b.id, b.name) + '</div>' +
+      (special ? '<p class="col-desc">' + h(b.description || '') + '</p>' : '<div class="col-sub">' +
         leavesSelect('class="leaves" data-leaves="' + h(b.id) + '" aria-label="When mail in ' + h(b.name) + ' leaves the inbox"', R.leavesOf(b)) + '</div>') +
-      ((pills = colFsHtml(b) + colMailHtml(b, cards)) ? '<div class="col-sub col-gmail">' + pills + '</div>' : '') +
-      '<div class="col-sub"><span><b>' + fmt(threads - gone) + '</b> in your inbox' + (gone ? ' +' + fmt(gone) + ' archived' : '') + '</span><span>' + plural(cards.length, 'card') + '</span></div>' +
+      ((pills = colGmailHtml(b, cards)) ? '<div class="col-sub col-gmail">' + pills + '</div>' : '') +
       (open ? '<div class="col-sub"><button type="button" class="linkish" data-accept="' + h(b.id) + '" title="Mark ' + (open === 1 ? 'it' : 'them') + ' as placed by you: ' + (open === 1 ? 'it stays' : 'they stay') + ' here whatever the suggestions say later">Accept ' + (cl === open ? 'Claude\'s ' + (open === 1 ? 'card' : fmt(open) + ' cards') : (open === 1 ? 'the suggested card' : 'the ' + fmt(open) + ' suggested cards') + (cl ? ' (' + fmt(cl) + ' from Claude)' : '')) + '</button></div>' : '') + '</div>';
   }
   var sortables = [], FIT = 6;
@@ -572,6 +572,15 @@
     if (n.change) return '<span class="fs fs-pill fs-new" title="' + h(mailTip(n)) + '">' + TAG + h(fmt(n.change) + ' to sort on Apply') + '</span>';
     return n.sorted ? '<span class="fs fs-pill fs-live" title="' + h(sortedTip(n, b)) + '">' + TAG + 'Sorted in Gmail</span>' : '';
   }
+  // The head's one line on Gmail: what Apply still does here, or that Gmail has it all. A filter left out or labelled by the hour keeps its own pill.
+  function colGmailHtml(b, cards) {
+    var s = colStatus(b), state = s && LabelboardSync.filterState(s), n = mailOf(cards.reduce(function (all, c) { return all.concat(c.threads); }, []), b);
+    if (!s || !/^(new|change|live)$/.test(state)) return colFsHtml(b) + colMailHtml(b, cards);
+    var inbox = cards.reduce(function (k, c) { return k + inboxIn(c.threads); }, 0);
+    var text = n.change ? (n.change >= inbox ? 'Waits for Apply' : fmt(n.change) + (n.change === 1 ? ' waits' : ' wait') + ' for Apply') : state === 'live' ? 'In Gmail' : 'Filter waits for Apply';
+    return '<button type="button" class="fs fs-pill fs-' + (n.change || state !== 'live' ? 'new' : 'live') + '" data-ours="' + h(b.id) + '" title="' + h((n.change ? mailTip(n) + ' ' : '') + FS_TIP[state] + ' Click to see the filters.') + '">' +
+      (n.change || state !== 'live' ? TAG : '') + h(text) + '</button>';
+  }
   function fsTag(state, text) { return '<span class="fs fs-' + state + '">' + h(text) + '</span>'; }
 
   // ---------- how labels got onto the mail (insights.js filterTrace, for the Filters view and the drawers) ----------
@@ -668,13 +677,19 @@
     document.querySelectorAll('#dr-body [data-goto]').forEach(function (el) { el.onclick = function () { closeDrawer(); showView(el.dataset.goto); }; });
   }
   function showView(v) { ui().view = v; applyView(); save(); }
-  // Priorities' memory in config.ui (I.priorities opts), so Home counts the same: threads you hid, kept while
-  // they are in the inbox with no newer message, and the colleagues switch.
+  // What you put off, in config.ui (I.priorities opts), so Today and Priorities count the same: threads hidden until a new
+  // message (hidden), or until a day (later), kept while the read has them with no newer message; and the colleagues switch.
   function prioOpts() {
-    var u = ui(), hid = u.hidden || {}, keep = {}, n = 0;
-    S.snapshot.threads.forEach(function (t) { if (hid[t.id] && hid[t.id] >= t.date) { keep[t.id] = hid[t.id]; n++; } });
-    if (n !== Object.keys(hid).length) { if (n) u.hidden = keep; else delete u.hidden; save(); }
-    return { hidden: keep, colleaguesOut: !!u.colleaguesOut };
+    var u = ui(), date = {}, moved = false;
+    if (u.hidden || u.later) S.snapshot.threads.concat(S.recent ? S.recent.threads : []).forEach(function (t) { date[t.id] = t.date; });
+    ['hidden', 'later'].forEach(function (k) {
+      var was = u[k]; if (!was) return;
+      var ids = Object.keys(was), keep = ids.filter(function (id) { return date[id] && (k === 'later' ? was[id].d : was[id]) >= date[id]; });
+      if (keep.length === ids.length) return;
+      moved = true; if (keep.length) { u[k] = {}; keep.forEach(function (id) { u[k][id] = was[id]; }); } else delete u[k];
+    });
+    if (moved) save();
+    return { hidden: u.hidden || {}, later: u.later || {}, colleaguesOut: !!u.colleaguesOut };
   }
   function refreshLane() {
     var el = document.querySelector('.lane'); if (!el) return;
@@ -1051,7 +1066,7 @@
     var keep = all ? adoptedIds() : [], gf = S.gmail.filters || [], owned = gf.filter(function (f) { return f.owned; });
     var back = all ? owned.filter(function (f) { return f.adopted || keep.indexOf(f.id) >= 0; }).length : plan.filters.handBack.length;
     var ownedLabels = (S.gmail.ownedLabels || []), labels = all ? ownedLabels.length : plan.labels.length, left = all ? SY.unrecorded(S.mail.threads, ownedLabels, entries) : null;
-    var nothing = all && !owned.length && !labels && !c.threads;
+    var note = all && ((S.config.auto || {}).note || (S.gmail.note || {}).id), nothing = all && !owned.length && !labels && !c.threads && !note;
     var threads = twoCounts(c.unlabel, function (one) { return (one ? 'loses the label ' : 'lose the labels ') + (all ? 'Labelboard' : 'it') + ' gave ' + (one ? 'it' : 'them'); },
       c.inbox, function (one) { return (one ? 'goes' : 'go') + ' back to your inbox'; });
     $('rv-title').textContent = all ? 'Remove everything Labelboard made?' : 'Undo the Apply from ' + ago(e.at) + '?';
@@ -1063,6 +1078,7 @@
       li(threads && threads + '.') + li(c.relabel ? plural(c.relabel, 'thread') + ' get' + (c.relabel === 1 ? 's' : '') + ' back a label ' + (all ? 'an Apply' : 'it') + ' took off.' : '') +
       li(since ? 'About ' + plural(since, 'thread') + ' a filter kept out of your inbox since ' + (since === 1 ? 'comes' : 'come') + ' back to it, with ' + (since === 1 ? 'its' : 'their') + ' label.' : '') +
       li(labels ? (all ? 'Its ' : 'The ') + plural(labels, 'label') + ' ' + (all ? 'Labelboard' : 'it') + ' created ' + (labels === 1 ? 'is' : 'are') + ' deleted once ' + (labels === 1 ? 'it is' : 'they are') + ' empty.' : '') +
+      li(note ? 'The last morning note goes to the trash, and no more come.' : '') +
       '</ul><h3 class="rv-h">What stays</h3><ul class="rv-list">' +
       li(left && left.threads ? plural(left.threads, 'thread') + ' with Labelboard\'s labels that no recorded Apply gave ' + (left.threads === 1 ? 'it' : 'them') + ' (labelled by hand, by its filters, or by an Apply from before Labelboard kept a record) keep' + (left.threads === 1 ? 's it' : ' them') +
         ', so ' + (left.labels.length === 1 ? 'this label stays' : 'these labels stay') + ': ' + left.labels.map(nameChip).join(' ') + '.' : '') +
@@ -1079,7 +1095,8 @@
     API.undo(kind, kind === 'all' ? adoptedIds() : [], showProgress).then(function (res) {
       var done = res && res.summary || 'Undone';
       toast(done + '. Reading your inbox again…', 60000);
-      return refresh(null, done);
+      var a = kind === 'all' && S.config.auto; if (!a || !a.note) return refresh(null, done);
+      a.note = false; return API.saveConfig(S.config).then(function () { return refresh(null, done); });
     }).catch(function (e) {
       hideProgress();
       return load().then(function () { oops(e, (kind === 'all' ? 'Removing everything' : 'Undo') + ' stopped before it finished. ' + (said(e) || 'What it did so far stays done; nothing else changed.') + ' Open Review changes to finish it.', 12000); });
@@ -1249,10 +1266,11 @@
   function closeReview() { $('review').hidden = true; }
 
   var toastTimer;
-  // stays up while the pointer is on it, so it can be read or copied
-  function toast(msg, ms) {
-    var t = $('toast'), hide = function () { clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('show'); }, ms || 2200); };
-    t.textContent = msg; t.classList.add('show'); hide();
+  // stays up while the pointer is on it, so it can be read or copied. act: { text, fn }, a button in it (Undo)
+  function toast(msg, ms, act) {
+    var t = $('toast'), b = $('toast-act'), hide = function () { clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('show'); b.hidden = true; }, ms || 2200); };
+    $('toast-text').textContent = msg; b.hidden = !act; if (act) { b.textContent = act.text; b.onclick = function () { t.classList.remove('show'); b.hidden = true; act.fn(); }; }
+    t.classList.add('show'); hide();
     t.onmouseenter = function () { clearTimeout(toastTimer); }; t.onmouseleave = hide;
   }
 
@@ -1293,18 +1311,6 @@
     var left = document.querySelectorAll('.cards[data-bucket="' + CSS.escape(from) + '"] .card'); // it went into a folded column
     if (left.length) left[Math.min(i, left.length - 1)].focus();
   }
-  // The rack folds to a slim strip while you scroll down a long column, and opens again at the top.
-  var rackRaf = 0;
-  $('board').addEventListener('scroll', function () {
-    if (rackRaf) return;
-    rackRaf = requestAnimationFrame(function () {
-      rackRaf = 0;
-      var rack = $('rack'), was = rack.classList.contains('compact');
-      rack.classList.toggle('compact', !!(ui().pane || {}).open || Array.prototype.some.call(document.querySelectorAll('.board .cards'), function (w) {
-        return was ? w.scrollTop > 0 : w.scrollTop > 24 && w.scrollHeight - w.clientHeight > 160;
-      }));
-    });
-  }, true);
   document.addEventListener('change', function (e) {
     var a = e.target.dataset && e.target.dataset.leaves;
     if (a) {
@@ -1330,6 +1336,7 @@
   function hideProgress() {
     $('progress').hidden = true;
     document.querySelectorAll('#btn-refresh, #btn-review, #first-scan').forEach(function (b) { b.disabled = false; });
+    TODAY.pump();
   }
   // opts.window: true turns the 30-day read back on after it was stopped or didn't fit. applied: Apply's summary, when the read follows it.
   function refresh(opts, applied) {
@@ -1369,6 +1376,7 @@
     if (e.altKey || e.ctrlKey || e.metaKey || typing || !S.snapshot || !S.snapshot.threads.length) return;
     if (k === '?' && (!open || !keys.hidden)) { e.preventDefault(); keys.hidden = !keys.hidden; if (!keys.hidden) $('ky-close').focus(); return; }
     if (open) return;
+    if (view() === 'home' && $('view').querySelector('.today') && !e.shiftKey && TODAY.key(e)) return;
     var n = k.length === 1 ? '12345'.indexOf(k) : -1;
     if (n >= 0) { e.preventDefault(); return showView(TABS[n]); }
     if (k === '/') { e.preventDefault(); if (view() === 'home') showView('board'); $('q').focus(); $('q').select(); }
@@ -1391,7 +1399,7 @@
     openCard: openCard, openFilter: openFilter, openOurs: openOurs, refresh: refresh, moveLine: moveLine, undoMove: undoMove,
     moveCard: function (key, to) { moveCard(key, to, null); renderBoard(); }, windowOff: windowOff, canRead: !!API.refresh,
     trace: trace, showView: showView, colStatus: colStatus, fsText: fsText, labelChip: labelChip, nameChip: nameChip, FUNNEL: FUNNEL, prioOpts: prioOpts,
-    threadUrl: threadUrl,
+    threadUrl: threadUrl, done: function (t) { TODAY.act([t.id], [], ['INBOX', 'UNREAD'], 'Done: archived and marked read.'); },
   });
   var GMAIL = window.LabelboardGmailView({
     S: S, API: API, $: $, h: h, fmt: fmt, plural: plural, hex: hex, textOn: textOn, bucket: bucket, bandOf: bandOf, labelChip: labelChip, nameChip: nameChip, view: view,
@@ -1399,7 +1407,13 @@
     trace: trace, colStatus: colStatus, fsText: fsText, leavesSelect: leavesSelect, leavesWords: leavesWords, cardEdit: cardEdit,
     tip: VIEWS.tip, resetTips: VIEWS.resetTips, hideTip: VIEWS.hideTip, dayRows: VIEWS.dayRows, colorOf: VIEWS.colorOf,
   });
+  var TODAY = window.LabelboardToday({
+    S: S, API: API, $: $, h: h, fmt: fmt, plural: plural, bucket: bucket, bandOf: bandOf, labelChip: labelChip, ui: ui, save: save, toast: toast, oops: oops, said: said, threadUrl: threadUrl,
+    prioOpts: prioOpts, triage: function () { return TRIAGE.counts(); }, since: function () { return S.visit && S.visit.since; }, rebuild: rebuild, render: render, openCard: openCard,
+    busy: function () { return !!S.reading || !$('progress').hidden; },
+  });
   var HOME = window.LabelboardHome({
+    today: TODAY,
     S: S, $: $, h: h, fmt: fmt, plural: plural, bucket: bucket, bandOf: bandOf, ui: ui, rackBar: rackBar, colInfo: colInfo, showColumn: showColumn, openReview: openReview, labelState: function () { return labelState(); },
     prioOpts: prioOpts, triage: function () { return TRIAGE.counts(); }, openTriage: function () { TRIAGE.open('unsorted'); }, since: function () { return S.visit && S.visit.since; },
   });
