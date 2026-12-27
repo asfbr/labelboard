@@ -23,23 +23,6 @@
   </div>
 </header>
 
-<section class="rack" id="rack" aria-label="Inbox before and after">
-  <div class="rack-nums">
-    <div class="num"><span class="n" id="n-before">0</span><span class="l">in your inbox now</span></div>
-    <div class="num after"><span class="n" id="n-after">0</span><span class="l">stay after you apply</span></div>
-    <div class="num quiet"><span class="n" id="n-unsorted">0</span><span class="l">still unsorted</span></div>
-    <button class="btn triage-btn" id="btn-triage" type="button" hidden></button>
-  </div>
-  <div class="progress" id="progress">
-    <div class="progress-label" id="progress-label" role="status" aria-live="polite">Opening your board…</div>
-    <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
-    <button class="btn" id="btn-retry" type="button" hidden>Try again</button>
-  </div>
-  <div class="rack-bar" id="rack-bar" role="img"></div>
-  <p class="rack-key">Each slice is a column, as the board has it. Hatched slices leave the inbox; solid ones stay, labelled.</p>
-  <p class="rack-sync" id="rack-sync" aria-live="polite"></p>
-</section>
-
 <div class="toolbar">
   <div class="views" id="views" role="tablist" aria-label="Views">
     <button type="button" role="tab" data-view="home">Today</button>
@@ -56,6 +39,23 @@
   <label class="check board-only" title="Cards whose mail or filter Gmail doesn't have yet"><input id="only-wait" type="checkbox"> Only what Apply changes</label>
   <span class="hint board-only">Drag a card to a column. <kbd>?</kbd> for keys</span>
 </div>
+
+<section class="rack" id="rack" aria-label="Inbox before and after">
+  <div class="rack-nums">
+    <div class="num"><span class="n" id="n-before">0</span><span class="l">in your inbox now</span></div>
+    <div class="num after"><span class="n" id="n-after">0</span><span class="l">stay after you apply</span></div>
+    <div class="num quiet"><span class="n" id="n-unsorted">0</span><span class="l">still unsorted</span></div>
+    <button class="btn triage-btn" id="btn-triage" type="button" hidden></button>
+  </div>
+  <div class="progress" id="progress">
+    <div class="progress-label" id="progress-label" role="status" aria-live="polite">Opening your board…</div>
+    <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+    <button class="btn" id="btn-retry" type="button" hidden>Try again</button>
+  </div>
+  <div class="rack-bar" id="rack-bar" role="img"></div>
+  <p class="rack-key">Each slice is a column, as the board has it. Hatched slices leave the inbox; solid ones stay, labelled.</p>
+  <p class="rack-sync" id="rack-sync" aria-live="polite"></p>
+</section>
 <div class="banner" id="banner" hidden></div>
 
 <main class="board" id="board" aria-label="Columns"></main>

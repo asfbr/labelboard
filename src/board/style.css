@@ -29,7 +29,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body { background: var(--board); color: var(--ink); font: 15px/1.45 var(--font); }
-/* the page never scrolls: header, rack and toolbar stay, the board takes the rest and each well scrolls */
+/* the page never scrolls: header, toolbar and rack stay, the board takes the rest and each well scrolls */
 .shell { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
 .shell > * { flex: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -103,7 +103,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .triage-btn[hidden] { display: none; }
 /* the strip over the board: the numbers inline, the bar thin, no key. Tall only while the board opens and on the first read */
 .rack, .rack .n, .rack-bar, .rack-nums { transition: padding .25s var(--ease), font-size .25s var(--ease), height .25s var(--ease), gap .25s var(--ease), margin .25s var(--ease); }
-.rack.compact { padding: 8px 16px; display: flex; align-items: center; gap: 18px; margin-bottom: 10px; }
+.rack.compact { padding: 8px 16px; display: flex; align-items: center; gap: 18px; margin: 0 20px 10px; }
 .rack.compact .rack-nums { gap: 18px; flex: none; }
 .rack.compact .num { flex-direction: row; align-items: baseline; gap: 6px; }
 .rack.compact .num .n { font-size: 22px; }
@@ -119,7 +119,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .is-new #btn-review, .is-new #btn-refresh { display: none; }
 
 /* toolbar */
-.toolbar { display: flex; gap: 16px; align-items: center; padding: 0 20px 12px; flex-wrap: wrap; }
+.toolbar { display: flex; gap: 16px; align-items: center; min-height: 52px; padding: 0 20px 12px; flex-wrap: wrap; } /* as tall without the search box: the tabs never move */
 .search input { width: 300px; max-width: 100%; padding: 8px 14px; border-radius: var(--r-pill); border: 1px solid var(--rule); background: var(--surface); }
 .check { display: flex; gap: 6px; align-items: center; font-size: 14px; color: var(--muted); }
 .hint { color: var(--muted); font-size: 13px; margin-left: auto; }
@@ -222,12 +222,9 @@ button.fs-pill:hover { text-decoration: none; border-color: var(--ink); }
 .card-top .card-fs { align-self: flex-start; margin-top: 5px; }
 .board:not(.compact) .card-top .card-fs { display: none; }
 .cf { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); white-space: nowrap; }
-.cf-live { color: var(--ink); }
 .cf-out { color: var(--danger); }
-.cf-none, .cf-plan { color: var(--muted); font-weight: 400; }
-.cf-none svg, .cf-yours svg { fill: none; stroke: currentColor; stroke-width: 2.4; }
+.cf-yours svg { fill: none; stroke: currentColor; stroke-width: 2.4; }
 .cf-yours { color: var(--muted); }
-.cf-none svg { stroke-dasharray: 3 2.5; }
 /* the tag is the mail already in the inbox: --ink when Gmail has it sorted, --accent while Apply has threads to sort */
 .col-sub.col-gmail { justify-content: flex-start; flex-wrap: wrap; gap: 6px; }
 .mail-note, .t-sync { display: flex; align-items: baseline; gap: 6px; }
@@ -638,8 +635,10 @@ body:not([data-view="board"]) .board-only { display: none; }
 .pr-cols-h span + span { text-align: right; }
 @media (max-width: 900px) { .ov-grid, .pr-grid { grid-template-columns: 1fr; } }
 
-/* Home (home.js): the next step, then the views; the rack and search hide, the hero does their job */
-body[data-view="home"] .rack, body[data-view="home"] .search { display: none; }
+/* The rack is for the sorting: Board and Gmail. On the views about your mail it only shows while a read or Apply runs, as its progress */
+body:is([data-view="home"], [data-view="inbox"], [data-view="priorities"]) .rack:not(:has(.progress:not([hidden]))) { display: none; }
+body:is([data-view="home"], [data-view="inbox"], [data-view="priorities"]) .rack :is(.rack-nums, .rack-bar) { display: none; }
+body[data-view="home"] .search { display: none; }
 .home { max-width: 1280px; padding-top: 2px; }
 .btn.big { padding: 11px 22px; font-size: 16px; }
 .hm-p { color: var(--muted); margin: 10px 0 0; max-width: 62ch; }
@@ -801,6 +800,7 @@ body[data-view="home"] #btn-review .badge { background: var(--raised); color: va
 @media (max-width: 640px) {
   .top, .toolbar { padding-left: 16px; padding-right: 16px; }
   .rack { margin: 4px 16px 12px; }
+  .rack.compact { margin: 0 16px 10px; }
   .board, .view { padding: 0 16px 24px; }
   .view { overflow: visible; }
   .pane { margin: 0 16px 16px; }

@@ -299,7 +299,7 @@ window.LabelboardViews = function (ctx) {
     var list = p.waiting.filter(function (w) { return hit(w.title) || hit(w.t.from) || hit(w.t.subject); });
     var mins = p.waiting.length * pace, hours = mins / 60, old = S.snapshot.threads.filter(function (t) { return !t.msgs; }).length;
     var A = [['week', 'This week'], ['month', 'This month'], ['quarter', '1–3 months'], ['older', 'Older']], amax = Math.max.apply(null, A.map(function (a) { return p.ages[a[0]]; }).concat(1));
-    return head('Priorities', 'What in your inbox waits on you: threads from people where the last message is theirs, most pressing first (starred, marked important by Gmail, in a column for what mail is about, waiting longest).') +
+    return head('Priorities', 'What in your inbox waits on you: threads from people where the last message is theirs, most pressing first: what you starred, what asks you something, who wrote again. Recent mail comes before old.') +
       kpis([{ n: fmt(p.waiting.length), l: 'from people, waiting on your answer', accent: true }, { n: fmt(p.recent.week), l: 'active in the last 7 days' },
         { n: pct(p.answered, p.people), l: 'of threads from people are answered' }, { n: fmt(p.machineStays), l: 'automated, still in your inbox after sorting' }]) +
       '<div class="pr-grid"><div><h3 class="v-h">Time to clear</h3><p class="pr-time"><b>' + (hours >= 1 ? (Math.round(hours * 10) / 10) + ' hours' : Math.round(mins) + ' minutes') + '</b> to go through ' + plural(p.waiting.length, 'thread') +

@@ -10,11 +10,13 @@ the same tag holds its `dist/`. v0.0.1 to v0.0.8 went out labelled v0.1 to v0.8.
   until tomorrow, Monday, in two weeks or when they write again. Every one has an Undo, and keys do it all (R, E, L, J, K, Z).
 - Beside the list: what came in, column by column; **You're waiting for N answers** (your last word asked something, 3 to
   30 days ago); and the automated mail in your inbox, archived sender by sender or all at once.
+  The first read after this update takes a little longer: it fetches once more the archived threads where you wrote last.
 - **Morning note** (Settings → Runs on its own, off by default): each weekday from the hour you pick, today's list as one
   message in your own inbox. Nothing is sent and no new permission is asked; the next note replaces it. *See today's note*
   shows it before you switch it on.
 - **A calmer board.** Two to three times as many cards fit on a screen: a card is its name, its count and the latest subject, with
-  a reason only on suggestions. A column says in one pill what waits for Apply. The bar over the board stays slim.
+  a reason only on suggestions. A column says in one pill what waits for Apply. The bar over the board stays slim, and shows
+  only on Board and Gmail; the tabs no longer move when you change view.
 - **Priorities** rows have *Done* next to *Hide*.
 - **First change to what Labelboard does without Apply:** *Done* and *Archive* change those threads in Gmail when you click
   them (inbox, read and star only; the server refuses anything else). While Today is open, the board reads what changed

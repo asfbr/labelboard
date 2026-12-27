@@ -76,7 +76,7 @@ test('the 30-day window: one read over inbox + window listings, old records refe
     { id: 'in-old', date: '2026-08-01', historyId: '1', labels: ['INBOX'] }, // before the window, no timeline: kept as is
     { id: 'in-new', date: '2026-10-10', historyId: '1', labels: ['INBOX'] }, // in the window, no timeline: fetched once
     { id: 'in-ok', date: '2026-10-11', historyId: '1', labels: ['INBOX'], msgs: [[1, 0]] },
-    { id: 'arch', date: '2026-10-12', historyId: '1', labels: ['SENT'], msgs: [[1, 1]] }, // a window thread from the last read
+    { id: 'arch', date: '2026-10-12', historyId: '1', labels: ['SENT'], msgs: [[1, 1]], ask: 0 }, // a window thread from the last read
     { id: 'aged', date: '2026-09-01', historyId: '1', labels: [], msgs: [[1, 0]] }, // out of the window now
   ];
   const inbox = ['in-old', 'in-new', 'in-ok'].map((id) => ({ id, historyId: '1' }));
@@ -342,6 +342,18 @@ test('archiving moves threads to the window and the undo puts each one back exac
 test('threads read again on their own replace the stored ones, on the side they are on now; gone ones drop out', () => {
   const p = S.patchThreads({ threads: [box('a', ['INBOX']), box('bb', ['INBOX']), box('ccc', ['INBOX'])] }, { threads: [box('dddd', [])] }, [box('a', ['SENT'], '2026-10-09T10:00:00Z'), box('dddd', ['INBOX'])], ['bb']);
   assert.deepEqual([p.snapshot.threads.map((t) => t.id), p.recent.threads.map((t) => t.id)], [['dddd', 'ccc'], ['a']]);
+});
+
+test('archived threads from before the ask bit are fetched once more when your word was last', () => {
+  const since = '2026-11-27T00:00:00Z', at = (id, msgs, more) => ({ id, date: '2026-12-10T00:00:00Z', labels: [], msgs, ...more });
+  const stored = [at('mine', [[1, 0], [2, 1]]), at('theirs', [[1, 1], [2, 0]]), at('known', [[2, 1]], { ask: 0 }), at('inbox', [[2, 1]], { snippet: '' }),
+    { ...at('old', [[2, 1]]), date: '2026-11-01T00:00:00Z' }, at('empty', [])];
+  const d = S.addTimelines({ keep: stored.map((t) => t.id), fetch: ['new'], changed: ['mine', 'theirs'], dropped: 0 }, stored, since);
+  assert.deepEqual([d.fetch, d.keep, d.changed], [['new', 'mine'], ['theirs', 'known', 'inbox', 'old', 'empty'], ['theirs']]);
+  const again = S.splitWindow([{ ...stored[0], snippet: 'Could you send it?' }], [], () => true).window; // read again, it has the bit
+  assert.equal(again[0].ask, 1);
+  const next = { keep: ['mine'], fetch: [], changed: [], dropped: 0 };
+  assert.equal(S.addTimelines(next, again, since), next, 'once only');
 });
 
 test('the window keeps whether a thread asked something, not its snippet', () => {

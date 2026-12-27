@@ -28,7 +28,7 @@ the labels and filters to Gmail and sorts the mail already sitting in your inbox
   still waits for Apply.
 - **Sort by what mail is about, not who sent it.** A lawyer's email about a client lands with that
   client, not under "Lawyers".
-- **Plain-word review.** Before anything touches Gmail, you read what will change and what won't.
+- **Plain-word review.** Before a label or filter reaches Gmail, you read what will change and what won't.
 - **Your filters stay yours.** The filters you already have show next to the board. Labelboard never
   edits or deletes one unless you hand it over.
 
@@ -47,7 +47,7 @@ Labelboard opens on Today, and next to the board are three views of the same mai
 | **Today** | Who do I answer first? One thread open at a time, with why it's there (you starred it, it asks you something, they wrote again), *Reply in Gmail*, *Done* (archives it and marks it read) and *Later* (tomorrow, Monday, in two weeks, when they write again). All of it by keyboard, with an Undo. Settings → Look sets how many a day and which tab opens. |
 | **Gmail** | What does Gmail do with my mail? Filters on the left (each column's, yours), labels on the right in Gmail's colours, your threads flowing between them: labelled already, labelled once you apply, or leaving the inbox. Set when a column's mail leaves the inbox (right away, after a few days, once read), merge a label of yours into any other (from its menu or by dragging it), clear labels left over from an earlier layout, fix colours that look alike. Under it, each filter day by day. |
 | **Inbox** | Who fills your inbox? Bubbles per sender or company, grouped by column, who writes the most, and every inbox thread as one square, by column or by age. |
-| **Priorities** | What waits on you? Threads from people where the last message is theirs, most pressing first (hide one until it gets a new message, or leave out colleagues-only threads), mark one done, how long they've waited, the time to clear them at your pace, and the automated mail still cluttering the inbox. Below, your replies over the last 30 days: how many threads you answered, how fast, per column, and what you archived without answering. |
+| **Priorities** | What waits on you? Threads from people where the last message is theirs, most pressing first: mark one done, hide it until it gets a new message, or leave out colleagues-only threads. How long they've waited, the time to clear them at your pace, and the automated mail still cluttering the inbox. Below, your replies over the last 30 days: how many threads you answered, how fast, per column, and what you archived without answering. |
 
 | Gmail | Inbox |
 |---|---|

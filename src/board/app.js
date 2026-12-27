@@ -125,10 +125,10 @@
     return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#000000' : '#ffffff';
   }
   // A sub-label in its column's lighter shade, as Gmail shows it after Apply (rules.js labelColor).
-  function labelChip(b, sub) {
+  function labelChip(b, sub, text) {
     if (!b || !b.label) return '';
     var c = sub ? R.shadeOf(b.color) : b.color, bg = c && hex(c.backgroundColor) || '#cccccc';
-    return '<span class="chip" style="background:' + bg + ';color:' + (c && hex(c.textColor) || textOn(bg)) + '">' + h(sub ? b.label + '/' + sub : b.label) + '</span>';
+    return '<span class="chip" style="background:' + bg + ';color:' + (c && hex(c.textColor) || textOn(bg)) + '">' + h(text || (sub ? b.label + '/' + sub : b.label)) + '</span>';
   }
   // A chip for any Gmail label name: in its column's color when it belongs to one.
   function nameChip(name) {
@@ -272,7 +272,7 @@
   function cardHtml(c, b) {
     var p = R.placement(c, S.config), band = bandOf(b), you = p.who === 'you' && !p.lost, last = null;
     c.threads.forEach(function (id) { var t = S.byId[id]; if (!last || t.date > last.date) last = t; });
-    var why = p.lost ? 'Its column is gone' : you ? '' : p.decided ? p.why || 'Placed here' : c.suggestion.reason;
+    var why = p.lost ? 'Its column is gone' : you ? '' : p.decided ? p.why || 'Placed here' : p.who === 'none' ? '' : c.suggestion.reason; // Unsorted's own head says there is no rule yet
     var moved = c.threads.filter(function (id) { var m = R.threadMove(id, S.built, S.config, S.cardByKey); return m && m.bucket !== p.bucket; }).length;
     if (moved) why += (why ? ' · ' : '') + plural(moved, 'thread') + (moved > 1 ? ' go' : ' goes') + ' elsewhere';
     var yours = c.threads.filter(function (id) { return S.yoursBy[id]; }).length, gone = archivedIn(c.threads), inbox = c.threads.length - gone;
@@ -320,7 +320,6 @@
     rule: 'A guess from your contacts, topics or the sender: it follows the suggestion until you place it.', gmail: 'A guess from labels the mail already has in Gmail, from before Labelboard.' };
   function whoChip(w) { return WHO[w] ? '<span class="who who-' + w + '" title="' + h(WHO_TIP[w]) + '">' + WHO[w] + '</span>' : ''; }
   // The card's filters at a glance: Labelboard's for its label, and yours when they match its mail too.
-  var CF = { live: 'Filter live', new: 'Filter on Apply', change: 'Changes on Apply', out: 'Filter left out', none: 'No filter', plan: 'Makes a filter' };
   // One small mark by the count: accent while Apply still has something to do for the card (its filter, its mail), danger when
   // its filter was left out; an outline when a filter of yours also catches its mail. The drawer has the words.
   function cardMarks(c, yours) {

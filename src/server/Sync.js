@@ -112,10 +112,14 @@ var LabelboardSync = (function () {
       .sort(function (a, b) { return a[0] - b[0]; });
   }
   // Records read before timelines existed: those active since `since` (ISO) are fetched again once, so
-  // their replies count. d is diffInbox()'s result.
+  // their replies count. The same for mail outside the inbox read before `ask` was kept (splitWindow), where the last
+  // word is yours: Today's "You're waiting for N answers" needs it. d is diffInbox()'s result.
   function addTimelines(d, stored, since) {
     var need = {}, n = 0;
-    (stored || []).forEach(function (t) { if (!t.msgs && t.date >= since) { need[t.id] = 1; n++; } });
+    (stored || []).forEach(function (t) {
+      var m = t.msgs, old = !m || t.ask == null && t.snippet == null && m.length > 0 && !!m[m.length - 1][1];
+      if (old && t.date >= since) { need[t.id] = 1; n++; }
+    });
     if (!n) return d;
     var keep = [], fetch = d.fetch.slice();
     d.keep.forEach(function (id) { (need[id] ? fetch : keep).push(id); });

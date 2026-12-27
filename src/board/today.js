@@ -42,7 +42,7 @@ window.LabelboardToday = function (ctx) {
     var n = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5);
     return n < 1 ? 'since earlier today' : n < 2 ? 'since yesterday' : n < 7 ? 'since ' + new Date(at).toLocaleDateString('en-US', { weekday: 'long' }) : 'since ' + new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   }
-  function chip(id) { var b = ctx.bucket(id); return ctx.labelChip(b) || '<span class="td-nochip">' + h(b ? b.name : 'Unsorted') + '</span>'; }
+  function chip(id) { var b = ctx.bucket(id); return ctx.labelChip(b, null, b && b.name) || '<span class="td-nochip">' + h(b ? b.name : 'Unsorted') + '</span>'; }
 
   // ---------- the list ----------
   function headHtml(d) {
@@ -153,7 +153,7 @@ window.LabelboardToday = function (ctx) {
     mark(true); redraw(); send({ ops: ops, undo: undo, was: was, failed: function () { mark(false); } });
     offer(said, function () { mark(false); if (day) open = ids[0]; local(undo, was); redraw(); if (day) focusCard(); send({ ops: undo, undo: ops, was: was }); });
   }
-  function offer(said, back) { last = function () { last = null; back(); ctx.toast('Undone.'); }; ctx.toast(said, 7000, { text: 'Undo', fn: function () { if (last) last(); } }); }
+  function offer(said, back, id) { last = function () { last = null; back(); ctx.toast('Undone.'); }; last.id = id; ctx.toast(said, 7000, { text: 'Undo', fn: function () { if (last) last(); } }); }
   function byId(id) { return D.rows.filter(function (r) { return r.id === id; })[0]; }
   function nextOf(id) { var l = D.live, i = l.map(function (r) { return r.id; }).indexOf(id); return l[i + 1] ? l[i + 1].id : l[i - 1] ? l[i - 1].id : null; }
   function done(id) {
@@ -166,13 +166,14 @@ window.LabelboardToday = function (ctx) {
     var l = laters()[i], r = byId(id), u = ctx.ui(), t = r && r.t; if (!l || !t) return;
     if (l.until) (u.later = u.later || {})[id] = { d: t.date, u: l.until }; else (u.hidden = u.hidden || {})[id] = t.date;
     u.day.done[id] = 'later'; if (id === open) open = nextOf(id); popped = id; menu = null; ctx.save(); render(); focusCard();
-    offer('Off your list ' + (l.until ? 'until ' + dayWord(Date.parse(l.until)) : 'until they write again') + '. It stays in your inbox.', function () { putBack(id); });
+    offer('Off your list ' + (l.until ? 'until ' + dayWord(Date.parse(l.until)) : 'until they write again') + '. It stays in your inbox.', function () { putBack(id); }, id);
   }
   function putBack(id) {
     var u = ctx.ui(), r = byId(id); if (!r) return;
     if (u.day.done[id] === 'done') return act([id], ['INBOX'], [], 'Back in your inbox.', {}), delete u.day.done[id], open = id, ctx.save(), render();
     if (u.later) delete u.later[id]; if (u.hidden) delete u.hidden[id];
-    delete u.day.done[id]; open = id; ctx.save(); render(); focusCard();
+    if (last && last.id === id) last = null; // nothing left for its Undo to do
+    delete u.day.done[id]; open = id; ctx.save(); render(); focusCard(); ctx.toast('Back on your list.');
   }
   function sweep(i) {
     var rows = i == null ? D.sweep.rows : [D.sweep.rows[i]], ids = [].concat.apply([], rows.map(function (r) { return r.ids; }));

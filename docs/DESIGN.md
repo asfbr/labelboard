@@ -86,7 +86,7 @@ tab's swatches. A sub-label chip uses the column hue's lightest shade, as Gmail 
   keeps the cards with a mail or filter change. The rack's accent number says "after you apply".
 
 ## Layout
-- The page doesn't scroll on a desktop: header, rack and toolbar stay put and the board takes the rest
+- The page doesn't scroll on a desktop: header, toolbar and rack stay put and the board takes the rest
   of the height; each well scrolls by itself. Under 640px the page scrolls and wells cap at 82dvh.
 - Header: wordmark, meta, *Read mail again*, *Review changes* (the one primary, except on Today, where it is *Reply in
   Gmail* and Review turns plain) and a gear that opens
@@ -176,7 +176,8 @@ hide, and what the board still wants is the last, quietest box.
 ## Views
 Tabs (a pill row like the menu's picks) in the toolbar switch between Today, the board and three views
 (Gmail, Inbox, Priorities);
-the pick is kept in `config.ui.view`. The rack hides on Today; off the board the search
+the pick is kept in `config.ui.view`. The tabs sit above the rack and never move. The rack shows on Board and Gmail, where you change the sorting; on the views
+  about your mail it only appears while a read or Apply runs, as its progress. Off the board the search
 dims what doesn't match, and the *Show* pick and the drag hint hide.
 - **The pane under the board** (board only, `views.js pane`). A `--surface` panel with a grip on top.
   Folded it is one line: the last move in numbers with *Undo*, else how many inbox threads Apply changes.

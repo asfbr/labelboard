@@ -214,7 +214,8 @@ Unlike gmailctl, filters Labelboard did not create are never deleted.
   days, x 0.4 after 45), so an old star doesn't sit on top for months. `rules.js asks` is a question mark or a plain
   request (English, Portuguese) in the snippet of the last message. No AI, no body.
 - **Outside the inbox** the window keeps no snippets, so `splitWindow` keeps the answer as one bit (`ask`). `owed()` needs it:
-  your last word, 3 to 30 days old, asked something of a person. Threads read before this build have no bit until they change.
+  your last word, 3 to 30 days old, asked something of a person. Threads read before this build have no bit: the first read
+  after it fetches once more those where your word was last (`addTimelines`), about 40 units each.
 - **Acting** (`today.js act`): the page patches its own read with `Sync.js actOn` and draws at once; the call to Gmail
   (`actThreads`, 40 threads each) goes through a queue of one, never while a read runs, and is put back on top of whatever a
   load brings (`replay`). `actOn` also returns the undo, thread by thread: an unread one goes back unread. The server
